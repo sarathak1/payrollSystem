@@ -1,0 +1,230 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model GroupCompany {
+  g_cid          String       @id @db.VarChar(9)
+  g_company_name String       @db.VarChar(30)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  subCompanies   SubCompany[]
+}
+
+model SubCompany {
+  s_cmp_id       String       @id @db.VarChar(10)
+  g_cid          String       @db.VarChar(9)
+  s_company_name String       @db.VarChar(30)
+  country        String       @db.VarChar(20)
+  address        String       @db.VarChar(250)
+  state          String       @db.VarChar(20)
+  pan            String       @db.VarChar(10)
+  tan            String       @db.VarChar(10)
+  com_prefix     String?      @db.VarChar(4)
+  com_suffix     String?      @db.VarChar(4)
+  emp_prefix     String?      @db.VarChar(4)
+  emp_suffix     String?      @db.VarChar(4)
+  emp_id_start   Int?
+
+  groupCompany   GroupCompany @relation(fields: [g_cid], references: [g_cid], onDelete: Cascade)
+  branches       Branch[]   @relation("SubCompanyBranches")
+  employees      Employee[] @relation("SubCompanyEmployees")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model Branch {
+  brn_id      Int    @id @default(autoincrement())
+  branch_name String @db.VarChar(40)
+  s_cid       String @db.VarChar(10)
+
+  // Relations
+  subCompany SubCompany @relation("SubCompanyBranches", fields: [s_cid], references: [s_cmp_id], onDelete: Cascade)
+  employees  Employee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("branches")
+}
+
+model Department {
+  dept_id   Int    @id @default(autoincrement())
+  dept_name String @db.VarChar(40)
+
+  // Relations
+  designations Designation[]
+  employees    Employee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("departments")
+}
+
+model Designation {
+  desig_id   Int    @id @default(autoincrement())
+  desig_name String @db.VarChar(40)
+  dept_id    Int
+
+  // Relations
+  department Department @relation(fields: [dept_id], references: [dept_id], onDelete: Cascade)
+  employees  Employee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("designations")
+}
+
+model ShiftTiming {
+  shift_id            Int     @id @default(autoincrement())
+  shift_name          String  @db.VarChar(40)
+  start_time          DateTime @db.Time
+  end_time            DateTime @db.Time
+  min_hrs_half_day    Float
+  min_hrs_full_day    Float
+
+  // Relations
+  employees Employee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("shift_timings")
+}
+
+model PayHead {
+  pay_id     Int    @id @default(autoincrement())
+  head_name  String @db.VarChar(40)
+  head_type  String // Income, Deduction, Reimbursement
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("pay_heads")
+}
+
+model Employee {
+  emp_id                String   @id @db.VarChar(9)
+  pan                   String   @unique @db.VarChar(10)
+  aadhar_no             String   @unique @db.VarChar(16)
+  s_cid                 String   @db.VarChar(10)
+  brn_id                Int?
+  dept_id               Int?
+  desig_id              Int?
+  shift_id              Int?
+  reporting_to          String?  @db.VarChar(9)
+  esic_number           String?  @db.VarChar(17)
+  pf_number             String?  @db.VarChar(22)
+  dob                   DateTime? @db.Date
+  doj                   DateTime @db.Date
+  payroll_start_date    DateTime @db.Date
+  calculation_method    String   @db.VarChar(10)
+  bank_name             String
+  ifsc                  String
+  account_number        String   @unique
+  mobile                String   @unique
+  emergency_contact     String
+
+  // Relations
+  subCompany    SubCompany @relation("SubCompanyEmployees", fields: [s_cid], references: [s_cmp_id], onDelete: Cascade)
+  branch        Branch?     @relation(fields: [brn_id], references: [brn_id], onDelete: SetNull)
+  department    Department? @relation(fields: [dept_id], references: [dept_id], onDelete: SetNull)
+  designation   Designation? @relation(fields: [desig_id], references: [desig_id], onDelete: SetNull)
+  shift         ShiftTiming? @relation(fields: [shift_id], references: [shift_id], onDelete: SetNull)
+  reportsTo     Employee?   @relation("EmployeeReportsTo", fields: [reporting_to], references: [emp_id])
+  reports       Employee[]  @relation("EmployeeReportsTo")
+  attendanceRecords Attendance[]
+  salaryStructure   SalaryStructure[]
+  payrollRecords    Payroll[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Attendance {
+  attendance_id  Int      @id @default(autoincrement())
+  emp_id         String   @db.VarChar(9)
+  date           DateTime @db.Date
+  status         String   @db.VarChar(10) // Present, Absent, PaidLeave, Unpaid, Sunday, Holiday
+  hours_worked   Float?
+  approved_by    String?  @db.VarChar(9)
+  approved_at    DateTime?
+  remarks        String?  @db.Text
+
+  // Relations
+  employee       Employee @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([emp_id, date])
+  @@map("attendance")
+}
+
+model SalaryStructure {
+  structure_id  Int      @id @default(autoincrement())
+  emp_id        String   @db.VarChar(9)
+  pay_head_name String   @db.VarChar(40)
+  pay_head_type String   @db.VarChar(20) // Earning, Deduction
+  amount        Decimal  @db.Decimal(10, 2)
+  is_percentage Boolean  @default(false)
+  percentage    Decimal? @db.Decimal(5, 2)
+  effective_from DateTime @db.Date
+  effective_to   DateTime? @db.Date
+
+  // Relations
+  employee      Employee @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("salary_structure")
+}
+
+model Payroll {
+  payroll_id         Int      @id @default(autoincrement())
+  emp_id             String   @db.VarChar(9)
+  month              Int      // 1-12
+  year               Int
+  days_in_month      Int
+  days_present       Int
+  days_absent        Int
+  paid_leaves        Int
+  sundays            Int
+  
+  // Earnings
+  basic_earned       Decimal  @db.Decimal(10, 2)
+  hra_earned         Decimal  @db.Decimal(10, 2)
+  other_earnings     Decimal  @db.Decimal(10, 2)
+  gross_earnings     Decimal  @db.Decimal(10, 2)
+  
+  // Deductions
+  pf_deduction       Decimal  @db.Decimal(10, 2)
+  esic_deduction     Decimal  @db.Decimal(10, 2)
+  pt_deduction       Decimal  @db.Decimal(10, 2)
+  other_deductions   Decimal  @db.Decimal(10, 2)
+  total_deductions   Decimal  @db.Decimal(10, 2)
+  
+  // Net
+  net_payable        Decimal  @db.Decimal(10, 2)
+  
+  status             String   @db.VarChar(20) // Draft, Approved, Paid
+  approved_by        String?  @db.VarChar(9)
+  approved_at        DateTime?
+  paid_on            DateTime?
+
+  // Relations
+  employee           Employee @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([emp_id, month, year])
+  @@map("payroll")
+}

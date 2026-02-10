@@ -1,0 +1,523 @@
+import React, { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Plus, Edit, DollarSign, Trash2 } from 'lucide-react'
+import { useToast } from '../components/Toast'
+import ConfirmDialog from '../components/ConfirmDialog'
+
+export default function Employees() {
+  const navigate = useNavigate()
+  const toast = useToast()
+  const [employees, setEmployees] = useState([])
+  const [selectedEmployee, setSelectedEmployee] = useState(null)
+  const [salaryStructure, setSalaryStructure] = useState([])
+  const [showSalaryModal, setShowSalaryModal] = useState(false)
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [editFormData, setEditFormData] = useState({})
+  const [confirmDelete, setConfirmDelete] = useState(null)
+  
+  // Master data for edit form
+  const [subCompanies, setSubCompanies] = useState([])
+  const [branches, setBranches] = useState([])
+  const [departments, setDepartments] = useState([])
+  const [designations, setDesignations] = useState([])
+  const [shifts, setShifts] = useState([])
+  const [payHeads, setPayHeads] = useState([])
+  const [salaryData, setSalaryData] = useState([])
+  const [showSalaryEditModal, setShowSalaryEditModal] = useState(false)
+
+  useEffect(() => {
+    fetchEmployees()
+    fetchMasterData()
+  }, [])
+
+  const fetchMasterData = async () => {
+    try {
+      const [subs, brns, depts, desigs, shfts, pheads] = await Promise.all([
+        fetch('/api/sub-companies').then(r => r.json()),
+        fetch('/api/branches').then(r => r.json()),
+        fetch('/api/departments').then(r => r.json()),
+        fetch('/api/designations').then(r => r.json()),
+        fetch('/api/shift-timings').then(r => r.json()),
+        fetch('/api/pay-heads').then(r => r.json())
+      ])
+      setSubCompanies(Array.isArray(subs) ? subs : [])
+      setBranches(Array.isArray(brns) ? brns : [])
+      setDepartments(Array.isArray(depts) ? depts : [])
+      setDesignations(Array.isArray(desigs) ? desigs : [])
+      setShifts(Array.isArray(shfts) ? shfts : [])
+      setPayHeads(Array.isArray(pheads) ? pheads : [])
+    } catch (err) {
+      console.error('Error fetching master data:', err)
+    }
+  }
+
+  const fetchEmployees = async () => {
+    try {
+      const res = await fetch('/api/employees')
+      const data = await res.json()
+      setEmployees(Array.isArray(data) ? data : [])
+    } catch (err) {
+      console.error('Error fetching employees:', err)
+    }
+  }
+
+  const editSalaryStructure = async (empId) => {
+    try {
+      const res = await fetch(`/api/salary-structure/${empId}`)
+      const existingStructure = await res.json()
+      
+      // Initialize salary data with all pay heads
+      const initialSalaryData = payHeads.map(ph => {
+        const existing = existingStructure.find(s => s.pay_head_name === ph.head_name)
+        if (existing) {
+          return {
+            pay_head_name: ph.head_name,
+            pay_head_type: ph.head_type,
+            enabled: true,
+            amount: existing.is_percentage ? '' : existing.amount.toString(),
+            is_percentage: existing.is_percentage,
+            percentage: existing.is_percentage ? existing.percentage.toString() : ''
+          }
+        }
+        return {
+          pay_head_name: ph.head_name,
+          pay_head_type: ph.head_type,
+          enabled: false,
+          amount: '',
+          is_percentage: false,
+          percentage: ''
+        }
+      })
+      
+      setSalaryData(initialSalaryData)
+      setSelectedEmployee(employees.find(e => e.emp_id === empId))
+      setShowSalaryEditModal(true)
+    } catch (err) {
+      console.error('Error fetching salary structure:', err)
+    }
+  }
+
+  const deleteEmployee = async (empId) => {
+    setConfirmDelete(empId)
+  }
+
+  const handleConfirmDelete = async () => {
+    const empId = confirmDelete
+    setConfirmDelete(null)
+    try {
+      const res = await fetch(`/api/employees/${empId}`, { method: 'DELETE' })
+      if (res.ok) {
+        setEmployees(prev => prev.filter(e => e.emp_id !== empId))
+        toast.success('Employee deleted successfully')
+      } else {
+        toast.error('Failed to delete employee')
+      }
+    } catch (err) {
+      console.error('Error deleting employee:', err)
+      toast.error('Error deleting employee')
+    }
+  }
+
+  const editEmployee = (emp) => {
+    setEditFormData({
+      emp_id: emp.emp_id,
+      pan: emp.pan || '',
+      aadhar_no: emp.aadhar_no || '',
+      dob: emp.dob ? emp.dob.split('T')[0] : '',
+      s_cid: emp.s_cid || '',
+      brn_id: emp.brn_id || '',
+      doj: emp.doj ? emp.doj.split('T')[0] : '',
+      payroll_start_date: emp.payroll_start_date ? emp.payroll_start_date.split('T')[0] : '',
+      calculation_method: emp.calculation_method || 'Monthly',
+      dept_id: emp.dept_id || '',
+      desig_id: emp.desig_id || '',
+      shift_id: emp.shift_id || '',
+      mobile: emp.mobile || '',
+      emergency_contact: emp.emergency_contact || '',
+      bank_name: emp.bank_name || '',
+      account_number: emp.account_number || '',
+      ifsc: emp.ifsc || ''
+    })
+    setShowEditModal(true)
+  }
+
+  const handleEditChange = (e) => {
+    const { name, value } = e.target
+    setEditFormData(prev => ({ ...prev, [name]: value }))
+  }
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault()
+    try {
+      const payload = {
+        ...editFormData,
+        brn_id: editFormData.brn_id ? parseInt(editFormData.brn_id) : null,
+        dept_id: editFormData.dept_id ? parseInt(editFormData.dept_id) : null,
+        desig_id: editFormData.desig_id ? parseInt(editFormData.desig_id) : null,
+        shift_id: editFormData.shift_id ? parseInt(editFormData.shift_id) : null
+      }
+      
+      const res = await fetch(`/api/employees/${editFormData.emp_id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+      if (res.ok) {
+        await fetchEmployees()
+        setShowEditModal(false)
+        toast.success('Employee updated successfully!')
+      } else {
+        toast.error('Failed to update employee')
+      }
+    } catch (err) {
+      console.error('Error updating employee:', err)
+      toast.error('Error updating employee')
+    }
+  }
+
+  const handleSalaryChange = (index, field, value) => {
+    setSalaryData(prev => {
+      const updated = [...prev]
+      updated[index] = { ...updated[index], [field]: value }
+      return updated
+    })
+  }
+
+  const handleSalarySubmit = async () => {
+    const enabledItems = salaryData.filter(item => item.enabled)
+    
+    if (enabledItems.length === 0) {
+      toast.warning('Please select at least one pay head')
+      return
+    }
+
+    try {
+      const promises = enabledItems.map(item => {
+        const payload = {
+          emp_id: selectedEmployee.emp_id,
+          pay_head_name: item.pay_head_name,
+          pay_head_type: item.pay_head_type,
+          amount: item.is_percentage ? 0 : parseFloat(item.amount),
+          is_percentage: item.is_percentage,
+          percentage: item.is_percentage ? parseFloat(item.percentage) : null,
+          effective_from: selectedEmployee.payroll_start_date
+        }
+        
+        return fetch('/api/salary-structure', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
+      })
+
+      await Promise.all(promises)
+      setShowSalaryEditModal(false)
+      toast.success('Salary structure saved successfully!')
+    } catch (err) {
+      console.error('Error saving salary structure:', err)
+      toast.error('Error saving salary structure')
+    }
+  }
+
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <h1>Employee Management</h1>
+        <button onClick={() => navigate('/setup/employees')} className="btn btn-primary">
+          <Plus size={18} />
+          Add Employee
+        </button>
+      </div>
+
+      <div className="table-container">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Employee ID</th>
+              <th>PAN</th>
+              <th>Aadhar</th>
+              <th>DOJ</th>
+              <th>Company</th>
+              <th>Mobile</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {employees.map(emp => (
+              <tr key={emp.emp_id}>
+                <td>{emp.emp_id}</td>
+                <td>{emp.pan}</td>
+                <td>{emp.aadhar_no}</td>
+                <td>{emp.doj ? new Date(emp.doj).toLocaleDateString() : 'N/A'}</td>
+                <td>{emp.subCompany?.s_company_name || 'N/A'}</td>
+                <td>{emp.mobile}</td>
+                <td>
+                  <div className="table-actions">
+                    <button 
+                      className="btn-icon" 
+                      onClick={() => editEmployee(emp)}
+                      title="Edit Employee"
+                    >
+                      <Edit size={16} />
+                    </button>
+                    <button 
+                      className="btn-icon" 
+                      onClick={() => editSalaryStructure(emp.emp_id)}
+                      title="Edit Salary"
+                    >
+                      <DollarSign size={16} />
+                    </button>
+                    <button 
+                      className="btn-icon btn-icon-danger" 
+                      onClick={() => deleteEmployee(emp.emp_id)}
+                      title="Delete Employee"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {employees.length === 0 && (
+          <div className="empty-state">
+            <p>No employees found. Complete the setup wizard to add employees.</p>
+            <button onClick={() => navigate('/setup/company')} className="btn btn-primary">
+              Go to Setup
+            </button>
+          </div>
+        )}
+      </div>
+
+      <ConfirmDialog
+        isOpen={confirmDelete !== null}
+        title="Delete Employee"
+        message="Are you sure you want to delete this employee? This action cannot be undone."
+        confirmText="Delete"
+        cancelText="Cancel"
+        variant="danger"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirmDelete(null)}
+      />
+
+      {showEditModal && (
+        <div className="modal-overlay" onClick={() => setShowEditModal(false)}>
+          <div className="modal-content large-modal" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Edit Employee - {editFormData.emp_id}</h2>
+              <button className="close-btn" onClick={() => setShowEditModal(false)}>×</button>
+            </div>
+            <div className="modal-body">
+              <form onSubmit={handleEditSubmit} className="employee-form">
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>PAN Number</label>
+                    <input name="pan" value={editFormData.pan} onChange={handleEditChange} disabled />
+                  </div>
+                  <div className="form-group">
+                    <label>Aadhar Number</label>
+                    <input name="aadhar_no" value={editFormData.aadhar_no} onChange={handleEditChange} disabled />
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Date of Birth</label>
+                    <input name="dob" type="date" value={editFormData.dob} onChange={handleEditChange} />
+                  </div>
+                  <div className="form-group">
+                    <label>Sub Company</label>
+                    <select name="s_cid" value={editFormData.s_cid} onChange={handleEditChange}>
+                      <option value="">Select Sub Company</option>
+                      {subCompanies.map(sc => (
+                        <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Branch</label>
+                    <select name="brn_id" value={editFormData.brn_id} onChange={handleEditChange}>
+                      <option value="">Select Branch</option>
+                      {branches.map(b => (
+                        <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Date of Joining</label>
+                    <input name="doj" type="date" value={editFormData.doj} onChange={handleEditChange} />
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Payroll Start Date</label>
+                    <input name="payroll_start_date" type="date" value={editFormData.payroll_start_date} onChange={handleEditChange} />
+                  </div>
+                  <div className="form-group">
+                    <label>Calculation Method</label>
+                    <select name="calculation_method" value={editFormData.calculation_method} onChange={handleEditChange}>
+                      <option value="Daily">Daily</option>
+                      <option value="Monthly">Monthly</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Department</label>
+                    <select name="dept_id" value={editFormData.dept_id} onChange={handleEditChange}>
+                      <option value="">Select Department</option>
+                      {departments.map(d => (
+                        <option key={d.dept_id} value={d.dept_id}>{d.dept_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Designation</label>
+                    <select name="desig_id" value={editFormData.desig_id} onChange={handleEditChange}>
+                      <option value="">Select Designation</option>
+                      {designations.map(d => (
+                        <option key={d.desig_id} value={d.desig_id}>{d.desig_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Shift</label>
+                    <select name="shift_id" value={editFormData.shift_id} onChange={handleEditChange}>
+                      <option value="">Select Shift</option>
+                      {shifts.map(s => (
+                        <option key={s.shift_id} value={s.shift_id}>{s.shift_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Mobile</label>
+                    <input name="mobile" value={editFormData.mobile} onChange={handleEditChange} />
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Emergency Contact</label>
+                    <input name="emergency_contact" value={editFormData.emergency_contact} onChange={handleEditChange} />
+                  </div>
+                  <div className="form-group">
+                    <label>Bank Name</label>
+                    <input name="bank_name" value={editFormData.bank_name} onChange={handleEditChange} />
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Account Number</label>
+                    <input name="account_number" value={editFormData.account_number} onChange={handleEditChange} />
+                  </div>
+                  <div className="form-group">
+                    <label>IFSC Code</label>
+                    <input name="ifsc" value={editFormData.ifsc} onChange={handleEditChange} />
+                  </div>
+                </div>
+
+                <div className="modal-footer">
+                  <button type="button" onClick={() => setShowEditModal(false)} className="btn btn-secondary">Cancel</button>
+                  <button type="submit" className="btn btn-primary">Update Employee</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSalaryEditModal && (
+        <div className="modal-overlay">
+          <div className="modal-content salary-modal">
+            <div className="modal-header">
+              <h2>Edit Salary Structure</h2>
+              <p>Employee: {selectedEmployee?.emp_id} | PAN: {selectedEmployee?.pan}</p>
+            </div>
+            
+            <div className="modal-body">
+              <div className="salary-structure-form">
+                <table className="salary-table">
+                  <thead>
+                    <tr>
+                      <th>Select</th>
+                      <th>Pay Head</th>
+                      <th>Type</th>
+                      <th>Is %?</th>
+                      <th>Amount/Percentage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {salaryData.map((item, idx) => (
+                      <tr key={idx} className={item.enabled ? 'enabled-row' : ''}>
+                        <td>
+                          <input 
+                            type="checkbox" 
+                            checked={item.enabled}
+                            onChange={(e) => handleSalaryChange(idx, 'enabled', e.target.checked)}
+                          />
+                        </td>
+                        <td>{item.pay_head_name}</td>
+                        <td>
+                          <span className={`type-badge ${item.pay_head_type.toLowerCase()}`}>
+                            {item.pay_head_type}
+                          </span>
+                        </td>
+                        <td>
+                          <input 
+                            type="checkbox" 
+                            checked={item.is_percentage}
+                            disabled={!item.enabled}
+                            onChange={(e) => handleSalaryChange(idx, 'is_percentage', e.target.checked)}
+                          />
+                        </td>
+                        <td>
+                          {item.is_percentage ? (
+                            <input 
+                              type="number" 
+                              step="0.01"
+                              placeholder="%" 
+                              value={item.percentage}
+                              disabled={!item.enabled}
+                              onChange={(e) => handleSalaryChange(idx, 'percentage', e.target.value)}
+                              className="small-input"
+                            />
+                          ) : (
+                            <input 
+                              type="number" 
+                              step="0.01"
+                              placeholder="₹" 
+                              value={item.amount}
+                              disabled={!item.enabled}
+                              onChange={(e) => handleSalaryChange(idx, 'amount', e.target.value)}
+                              className="small-input"
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="modal-footer">
+              <button onClick={() => setShowSalaryEditModal(false)} className="btn btn-secondary">Cancel</button>
+              <button onClick={handleSalarySubmit} className="btn btn-primary">Save Salary Structure</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
