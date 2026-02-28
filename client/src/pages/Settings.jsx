@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Edit, Trash2, Building2, MapPin, Users, Clock, DollarSign, Briefcase, Home } from 'lucide-react'
+import { Plus, Edit, Trash2, Building2, MapPin, Users, Clock, DollarSign, Briefcase, Home, Calendar, ListChecks, Code, Shield, Sliders } from 'lucide-react'
 import { useToast } from '../components/Toast'
 import ConfirmDialog from '../components/ConfirmDialog'
 
@@ -12,12 +12,14 @@ export default function Settings() {
 
   // Group Company State
   const [groupName, setGroupName] = useState('')
+  const [groupCid, setGroupCid] = useState('')
   const [groupList, setGroupList] = useState([])
   const [editingGroup, setEditingGroup] = useState(null)
 
   // Sub Company State
+  const [subCompanyId, setSubCompanyId] = useState('')
   const [subCompanyName, setSubCompanyName] = useState('')
-  const [subGroupId, setSubGroupId] = useState('')
+  const [subGroupCid, setSubGroupCid] = useState('')
   const [subCompanyList, setSubCompanyList] = useState([])
   const [editingSub, setEditingSub] = useState(null)
 
@@ -54,20 +56,68 @@ export default function Settings() {
   const [editingBranch, setEditingBranch] = useState(null)
   const [subCompanies, setSubCompanies] = useState([])
 
+  // Leave Types State
+  const [leaveTypeName, setLeaveTypeName] = useState('')
+  const [leaveTypeCode, setLeaveTypeCode] = useState('')
+  const [leaveTypePaid, setLeaveTypePaid] = useState(false)
+  const [leaveTypeLimit, setLeaveTypeLimit] = useState('')
+  const [leaveTypeSubCid, setLeaveTypeSubCid] = useState('')
+  const [leaveTypeList, setLeaveTypeList] = useState([])
+  const [editingLeaveType, setEditingLeaveType] = useState(null)
+
+  // Holiday State
+  const [holidayDate, setHolidayDate] = useState('')
+  const [holidayName, setHolidayName] = useState('')
+  const [holidayPaid, setHolidayPaid] = useState(true)
+  const [holidayGroupId, setHolidayGroupId] = useState('')
+  const [holidayList, setHolidayList] = useState([])
+  const [editingHoliday, setEditingHoliday] = useState(null)
+
+  // Payroll Rule State
+  const [ruleName, setRuleName] = useState('')
+  const [ruleExpression, setRuleExpression] = useState('')
+  const [ruleTargetPayId, setRuleTargetPayId] = useState('')
+  const [ruleSubCid, setRuleSubCid] = useState('')
+  const [ruleList, setRuleList] = useState([])
+  const [editingRule, setEditingRule] = useState(null)
+  const [ruleActive, setRuleActive] = useState(true)
+
+  // Attendance Default Setting
+  const [attendanceDefault, setAttendanceDefault] = useState('Present')
+
+  // Role/User State
+  const [roleList, setRoleList] = useState([])
+  const [userList, setUserList] = useState([])
+  const [newUserName, setNewUserName] = useState('')
+  const [newUserPassword, setNewUserPassword] = useState('')
+  const [newUserRoleId, setNewUserRoleId] = useState('')
+  const [newUserGroupId, setNewUserGroupId] = useState('')
+  const [newUserSubCid, setNewUserSubCid] = useState('')
+  const [newUserBranchId, setNewUserBranchId] = useState('')
+  const [selectedRoleId, setSelectedRoleId] = useState('')
+  const [rolePermissionsText, setRolePermissionsText] = useState('')
+  const [leaveTypeActive, setLeaveTypeActive] = useState(true)
+
   useEffect(() => {
     fetchData()
   }, [])
 
   const fetchData = async () => {
     try {
-      const [groups, subs, depts, desigs, shifts, payHeads, branches] = await Promise.all([
+      const [groups, subs, depts, desigs, shifts, payHeads, branches, leaveTypes, holidays, rules, roles, users, settings] = await Promise.all([
         fetch('/api/group-companies').then(r => r.json()),
         fetch('/api/sub-companies').then(r => r.json()),
         fetch('/api/departments').then(r => r.json()),
         fetch('/api/designations').then(r => r.json()),
         fetch('/api/shift-timings').then(r => r.json()),
         fetch('/api/pay-heads').then(r => r.json()),
-        fetch('/api/branches').then(r => r.json())
+        fetch('/api/branches').then(r => r.json()),
+        fetch('/api/leave-types').then(r => r.json()),
+        fetch('/api/holidays').then(r => r.json()),
+        fetch('/api/payroll-rules').then(r => r.json()),
+        fetch('/api/roles').then(r => r.json()),
+        fetch('/api/users').then(r => r.json()),
+        fetch('/api/settings').then(r => r.json())
       ])
       setGroupList(Array.isArray(groups) ? groups : [])
       setSubCompanyList(Array.isArray(subs) ? subs : [])
@@ -77,6 +127,14 @@ export default function Settings() {
       setShiftList(Array.isArray(shifts) ? shifts : [])
       setPayHeadList(Array.isArray(payHeads) ? payHeads : [])
       setBranchList(Array.isArray(branches) ? branches : [])
+      setLeaveTypeList(Array.isArray(leaveTypes) ? leaveTypes : [])
+      setHolidayList(Array.isArray(holidays) ? holidays : [])
+      setRuleList(Array.isArray(rules) ? rules : [])
+      setRoleList(Array.isArray(roles) ? roles : [])
+      setUserList(Array.isArray(users) ? users : [])
+      const settingList = Array.isArray(settings) ? settings : []
+      const attendanceSetting = settingList.find(s => s.setting_key === 'attendance_default_status')
+      if (attendanceSetting?.setting_value) setAttendanceDefault(attendanceSetting.setting_value)
     } catch (err) {
       console.error('Error fetching data:', err)
       toast.error('Failed to load settings data')
@@ -89,12 +147,13 @@ export default function Settings() {
     const res = await fetch('/api/group-companies', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ grp_company_name: groupName })
+      body: JSON.stringify({ g_cid: groupCid, g_company_name: groupName })
     })
     if (res.ok) {
       const r = await res.json()
       setGroupList(prev => [...prev, r])
       setGroupName('')
+      setGroupCid('')
       toast.success('Group company added successfully')
     } else {
       toast.error('Failed to add group company')
@@ -104,15 +163,16 @@ export default function Settings() {
   const updateGroup = async (e) => {
     e.preventDefault()
     if (!editingGroup) return
-    const res = await fetch(`/api/group-companies/${editingGroup.grp_id}`, {
+    const res = await fetch(`/api/group-companies/${editingGroup.g_cid}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ grp_company_name: groupName })
+      body: JSON.stringify({ g_company_name: groupName })
     })
     if (res.ok) {
       const r = await res.json()
-      setGroupList(prev => prev.map(g => g.grp_id === editingGroup.grp_id ? r : g))
+      setGroupList(prev => prev.map(g => g.g_cid === editingGroup.g_cid ? r : g))
       setGroupName('')
+      setGroupCid('')
       setEditingGroup(null)
       toast.success('Group company updated successfully')
     } else {
@@ -128,7 +188,7 @@ export default function Settings() {
     const grpId = confirmDelete.id
     const res = await fetch(`/api/group-companies/${grpId}`, { method: 'DELETE' })
     if (res.ok) {
-      setGroupList(prev => prev.filter(g => g.grp_id !== grpId))
+      setGroupList(prev => prev.filter(g => g.g_cid !== grpId))
       toast.success('Group company deleted successfully')
     } else {
       toast.error('Failed to delete group company')
@@ -138,12 +198,14 @@ export default function Settings() {
 
   const startEditGroup = (group) => {
     setEditingGroup(group)
-    setGroupName(group.grp_company_name)
+    setGroupName(group.g_company_name)
+    setGroupCid(group.g_cid)
   }
 
   const cancelEditGroup = () => {
     setEditingGroup(null)
     setGroupName('')
+    setGroupCid('')
   }
 
   // Sub Company Functions
@@ -152,14 +214,15 @@ export default function Settings() {
     const res = await fetch('/api/sub-companies', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ s_company_name: subCompanyName, grp_id: parseInt(subGroupId) })
+      body: JSON.stringify({ s_cmp_id: subCompanyId, g_cid: subGroupCid, s_company_name: subCompanyName })
     })
     if (res.ok) {
       const r = await res.json()
       setSubCompanyList(prev => [...prev, r])
       setSubCompanies(prev => [...prev, r])
+      setSubCompanyId('')
       setSubCompanyName('')
-      setSubGroupId('')
+      setSubGroupCid('')
       toast.success('Sub company added successfully')
     } else {
       toast.error('Failed to add sub company')
@@ -172,14 +235,15 @@ export default function Settings() {
     const res = await fetch(`/api/sub-companies/${editingSub.s_cmp_id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ s_company_name: subCompanyName, grp_id: parseInt(subGroupId) })
+      body: JSON.stringify({ g_cid: subGroupCid, s_company_name: subCompanyName })
     })
     if (res.ok) {
       const r = await res.json()
       setSubCompanyList(prev => prev.map(s => s.s_cmp_id === editingSub.s_cmp_id ? r : s))
       setSubCompanies(prev => prev.map(s => s.s_cmp_id === editingSub.s_cmp_id ? r : s))
+      setSubCompanyId('')
       setSubCompanyName('')
-      setSubGroupId('')
+      setSubGroupCid('')
       setEditingSub(null)
       toast.success('Sub company updated successfully')
     } else {
@@ -206,14 +270,16 @@ export default function Settings() {
 
   const startEditSub = (sub) => {
     setEditingSub(sub)
+    setSubCompanyId(sub.s_cmp_id)
     setSubCompanyName(sub.s_company_name)
-    setSubGroupId(sub.grp_id.toString())
+    setSubGroupCid(sub.g_cid)
   }
 
   const cancelEditSub = () => {
     setEditingSub(null)
+    setSubCompanyId('')
     setSubCompanyName('')
-    setSubGroupId('')
+    setSubGroupCid('')
   }
 
   // Department Functions
@@ -572,6 +638,352 @@ export default function Settings() {
     setBranchScid('')
   }
 
+  const formatDate = (value) => {
+    if (!value) return ''
+    return value.slice(0, 10)
+  }
+
+  const resetLeaveTypeForm = () => {
+    setLeaveTypeName('')
+    setLeaveTypeCode('')
+    setLeaveTypePaid(false)
+    setLeaveTypeLimit('')
+    setLeaveTypeSubCid('')
+    setLeaveTypeActive(true)
+    setEditingLeaveType(null)
+  }
+
+  const addLeaveType = async (e) => {
+    e.preventDefault()
+    const res = await fetch('/api/leave-types', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: leaveTypeName,
+        code: leaveTypeCode,
+        is_paid: leaveTypePaid,
+        yearly_limit: leaveTypeLimit,
+        s_cid: leaveTypeSubCid || null,
+        is_active: leaveTypeActive
+      })
+    })
+    if (res.ok) {
+      const r = await res.json()
+      setLeaveTypeList(prev => [...prev, r])
+      resetLeaveTypeForm()
+      toast.success('Leave type added successfully')
+    } else {
+      toast.error('Failed to add leave type')
+    }
+  }
+
+  const updateLeaveType = async (e) => {
+    e.preventDefault()
+    if (!editingLeaveType) return
+    const res = await fetch(`/api/leave-types/${editingLeaveType.leave_type_id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: leaveTypeName,
+        code: leaveTypeCode,
+        is_paid: leaveTypePaid,
+        yearly_limit: leaveTypeLimit,
+        s_cid: leaveTypeSubCid || null,
+        is_active: leaveTypeActive
+      })
+    })
+    if (res.ok) {
+      const r = await res.json()
+      setLeaveTypeList(prev => prev.map(l => l.leave_type_id === editingLeaveType.leave_type_id ? r : l))
+      resetLeaveTypeForm()
+      toast.success('Leave type updated successfully')
+    } else {
+      toast.error('Failed to update leave type')
+    }
+  }
+
+  const deleteLeaveType = (leaveTypeId) => {
+    setConfirmDelete({ type: 'leaveType', id: leaveTypeId })
+  }
+
+  const handleConfirmDeleteLeaveType = async () => {
+    const leaveTypeId = confirmDelete.id
+    const res = await fetch(`/api/leave-types/${leaveTypeId}`, { method: 'DELETE' })
+    if (res.ok) {
+      setLeaveTypeList(prev => prev.filter(l => l.leave_type_id !== leaveTypeId))
+      toast.success('Leave type deleted successfully')
+    } else {
+      toast.error('Failed to delete leave type')
+    }
+    setConfirmDelete(null)
+  }
+
+  const startEditLeaveType = (leaveType) => {
+    setEditingLeaveType(leaveType)
+    setLeaveTypeName(leaveType.name || '')
+    setLeaveTypeCode(leaveType.code || '')
+    setLeaveTypePaid(!!leaveType.is_paid)
+    setLeaveTypeLimit(leaveType.yearly_limit === null ? '' : String(leaveType.yearly_limit))
+    setLeaveTypeSubCid(leaveType.s_cid || '')
+    setLeaveTypeActive(leaveType.is_active !== false)
+  }
+
+  const cancelEditLeaveType = () => {
+    resetLeaveTypeForm()
+  }
+
+  const resetHolidayForm = () => {
+    setHolidayDate('')
+    setHolidayName('')
+    setHolidayPaid(true)
+    setHolidayGroupId('')
+    setEditingHoliday(null)
+  }
+
+  const addHoliday = async (e) => {
+    e.preventDefault()
+    const res = await fetch('/api/holidays', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        g_cid: holidayGroupId,
+        holiday_date: holidayDate,
+        holiday_name: holidayName,
+        is_paid: holidayPaid
+      })
+    })
+    if (res.ok) {
+      const r = await res.json()
+      setHolidayList(prev => [...prev, r])
+      resetHolidayForm()
+      toast.success('Holiday added successfully')
+    } else {
+      toast.error('Failed to add holiday')
+    }
+  }
+
+  const updateHoliday = async (e) => {
+    e.preventDefault()
+    if (!editingHoliday) return
+    const res = await fetch(`/api/holidays/${editingHoliday.holiday_id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        g_cid: holidayGroupId,
+        holiday_date: holidayDate,
+        holiday_name: holidayName,
+        is_paid: holidayPaid
+      })
+    })
+    if (res.ok) {
+      const r = await res.json()
+      setHolidayList(prev => prev.map(h => h.holiday_id === editingHoliday.holiday_id ? r : h))
+      resetHolidayForm()
+      toast.success('Holiday updated successfully')
+    } else {
+      toast.error('Failed to update holiday')
+    }
+  }
+
+  const deleteHoliday = (holidayId) => {
+    setConfirmDelete({ type: 'holiday', id: holidayId })
+  }
+
+  const handleConfirmDeleteHoliday = async () => {
+    const holidayId = confirmDelete.id
+    const res = await fetch(`/api/holidays/${holidayId}`, { method: 'DELETE' })
+    if (res.ok) {
+      setHolidayList(prev => prev.filter(h => h.holiday_id !== holidayId))
+      toast.success('Holiday deleted successfully')
+    } else {
+      toast.error('Failed to delete holiday')
+    }
+    setConfirmDelete(null)
+  }
+
+  const startEditHoliday = (holiday) => {
+    setEditingHoliday(holiday)
+    setHolidayDate(formatDate(holiday.holiday_date))
+    setHolidayName(holiday.holiday_name || '')
+    setHolidayPaid(holiday.is_paid !== false)
+    setHolidayGroupId(holiday.g_cid || '')
+  }
+
+  const cancelEditHoliday = () => {
+    resetHolidayForm()
+  }
+
+  const resetPayrollRuleForm = () => {
+    setRuleName('')
+    setRuleExpression('')
+    setRuleTargetPayId('')
+    setRuleSubCid('')
+    setRuleActive(true)
+    setEditingRule(null)
+  }
+
+  const addPayrollRule = async (e) => {
+    e.preventDefault()
+    const res = await fetch('/api/payroll-rules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        s_cid: ruleSubCid,
+        rule_name: ruleName,
+        expression_text: ruleExpression,
+        target_pay_id: ruleTargetPayId || null,
+        is_active: ruleActive
+      })
+    })
+    if (res.ok) {
+      const r = await res.json()
+      setRuleList(prev => [r, ...prev])
+      resetPayrollRuleForm()
+      toast.success('Payroll rule added successfully')
+    } else {
+      toast.error('Failed to add payroll rule')
+    }
+  }
+
+  const updatePayrollRule = async (e) => {
+    e.preventDefault()
+    if (!editingRule) return
+    const res = await fetch(`/api/payroll-rules/${editingRule.payroll_rule_id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        s_cid: ruleSubCid,
+        rule_name: ruleName,
+        expression_text: ruleExpression,
+        target_pay_id: ruleTargetPayId || null,
+        is_active: ruleActive
+      })
+    })
+    if (res.ok) {
+      const r = await res.json()
+      setRuleList(prev => prev.map(pr => pr.payroll_rule_id === editingRule.payroll_rule_id ? r : pr))
+      resetPayrollRuleForm()
+      toast.success('Payroll rule updated successfully')
+    } else {
+      toast.error('Failed to update payroll rule')
+    }
+  }
+
+  const deletePayrollRule = (ruleId) => {
+    setConfirmDelete({ type: 'rule', id: ruleId })
+  }
+
+  const handleConfirmDeleteRule = async () => {
+    const ruleId = confirmDelete.id
+    const res = await fetch(`/api/payroll-rules/${ruleId}`, { method: 'DELETE' })
+    if (res.ok) {
+      setRuleList(prev => prev.filter(pr => pr.payroll_rule_id !== ruleId))
+      toast.success('Payroll rule deleted successfully')
+    } else {
+      toast.error('Failed to delete payroll rule')
+    }
+    setConfirmDelete(null)
+  }
+
+  const startEditPayrollRule = (rule) => {
+    setEditingRule(rule)
+    setRuleName(rule.rule_name || '')
+    setRuleExpression(rule.expression_text || '')
+    setRuleTargetPayId(rule.target_pay_id ? String(rule.target_pay_id) : '')
+    setRuleSubCid(rule.s_cid || '')
+    setRuleActive(rule.is_active !== false)
+  }
+
+  const cancelEditPayrollRule = () => {
+    resetPayrollRuleForm()
+  }
+
+  const addUser = async (e) => {
+    e.preventDefault()
+    const res = await fetch('/api/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: newUserName,
+        password: newUserPassword,
+        role_id: newUserRoleId,
+        g_cid: newUserGroupId || null,
+        s_cid: newUserSubCid || null,
+        brn_id: newUserBranchId || null
+      })
+    })
+    if (res.ok) {
+      const r = await res.json()
+      setUserList(prev => [...prev, r])
+      setNewUserName('')
+      setNewUserPassword('')
+      setNewUserRoleId('')
+      setNewUserGroupId('')
+      setNewUserSubCid('')
+      setNewUserBranchId('')
+      toast.success('User created successfully')
+    } else {
+      toast.error('Failed to create user')
+    }
+  }
+
+  const handleSelectRole = (roleId) => {
+    setSelectedRoleId(roleId)
+    const role = roleList.find(r => String(r.role_id) === String(roleId))
+    if (!role) {
+      setRolePermissionsText('')
+      return
+    }
+    if (role.permissions_json) {
+      try {
+        const parsed = JSON.parse(role.permissions_json)
+        setRolePermissionsText(JSON.stringify(parsed, null, 2))
+      } catch (err) {
+        setRolePermissionsText(role.permissions_json)
+      }
+    } else {
+      setRolePermissionsText('{}')
+    }
+  }
+
+  const saveRolePermissions = async (e) => {
+    e.preventDefault()
+    if (!selectedRoleId) return
+    let parsed
+    try {
+      parsed = rolePermissionsText ? JSON.parse(rolePermissionsText) : {}
+    } catch (err) {
+      toast.error('Permissions must be valid JSON')
+      return
+    }
+    const res = await fetch(`/api/roles/${selectedRoleId}/permissions`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ permissions: parsed })
+    })
+    if (res.ok) {
+      const r = await res.json()
+      setRoleList(prev => prev.map(role => role.role_id === r.role_id ? r : role))
+      toast.success('Permissions updated')
+    } else {
+      toast.error('Failed to update permissions')
+    }
+  }
+
+  const saveAttendanceDefault = async (e) => {
+    e.preventDefault()
+    const res = await fetch('/api/settings/attendance_default_status', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ setting_value: attendanceDefault })
+    })
+    if (res.ok) {
+      toast.success('Attendance default updated')
+    } else {
+      toast.error('Failed to update attendance default')
+    }
+  }
+
   // Central confirm delete handler
   const handleConfirmDelete = async () => {
     if (!confirmDelete) return
@@ -583,9 +995,16 @@ export default function Settings() {
       case 'shift': return handleConfirmDeleteShift()
       case 'payhead': return handleConfirmDeletePayHead()
       case 'branch': return handleConfirmDeleteBranch()
+      case 'leaveType': return handleConfirmDeleteLeaveType()
+      case 'holiday': return handleConfirmDeleteHoliday()
+      case 'rule': return handleConfirmDeleteRule()
       default: setConfirmDelete(null)
     }
   }
+
+  const availableBranches = newUserSubCid
+    ? branchList.filter(b => String(b.s_cid) === String(newUserSubCid))
+    : branchList
 
   return (
     <div className="page-container">
@@ -643,6 +1062,41 @@ export default function Settings() {
           <DollarSign size={18} />
           <span>Pay Heads</span>
         </button>
+        <button 
+          className={`tab ${activeTab === 'leaveTypes' ? 'active' : ''}`}
+          onClick={() => setActiveTab('leaveTypes')}
+        >
+          <ListChecks size={18} />
+          <span>Leave Types</span>
+        </button>
+        <button 
+          className={`tab ${activeTab === 'holidays' ? 'active' : ''}`}
+          onClick={() => setActiveTab('holidays')}
+        >
+          <Calendar size={18} />
+          <span>Holidays</span>
+        </button>
+        <button 
+          className={`tab ${activeTab === 'payrollRules' ? 'active' : ''}`}
+          onClick={() => setActiveTab('payrollRules')}
+        >
+          <Code size={18} />
+          <span>Payroll Rules</span>
+        </button>
+        <button 
+          className={`tab ${activeTab === 'access' ? 'active' : ''}`}
+          onClick={() => setActiveTab('access')}
+        >
+          <Shield size={18} />
+          <span>Access Control</span>
+        </button>
+        <button 
+          className={`tab ${activeTab === 'defaults' ? 'active' : ''}`}
+          onClick={() => setActiveTab('defaults')}
+        >
+          <Sliders size={18} />
+          <span>Defaults</span>
+        </button>
       </div>
 
       <div className="tab-content">
@@ -650,6 +1104,13 @@ export default function Settings() {
           <div className="settings-section">
             <h2>Group Companies</h2>
             <form onSubmit={editingGroup ? updateGroup : addGroup} className="inline-form">
+              <input 
+                placeholder="Group CID" 
+                value={groupCid} 
+                onChange={e => setGroupCid(e.target.value)} 
+                required 
+                disabled={!!editingGroup}
+              />
               <input 
                 placeholder="Group Company Name" 
                 value={groupName} 
@@ -672,13 +1133,13 @@ export default function Settings() {
                 </div>
               ) : (
                 groupList.map(g => (
-                  <div key={g.grp_id} className="item-card">
-                    <span>{g.grp_company_name || 'Unnamed Group'}</span>
+                  <div key={g.g_cid} className="item-card">
+                    <span>{g.g_cid} - {g.g_company_name || 'Unnamed Group'}</span>
                     <div className="item-actions">
                       <button className="btn-icon" onClick={() => startEditGroup(g)} title="Edit">
                         <Edit size={16} />
                       </button>
-                      <button className="btn-icon btn-icon-danger" onClick={() => deleteGroup(g.grp_id)} title="Delete">
+                      <button className="btn-icon btn-icon-danger" onClick={() => deleteGroup(g.g_cid)} title="Delete">
                         <Trash2 size={16} />
                       </button>
                     </div>
@@ -694,15 +1155,22 @@ export default function Settings() {
             <h2>Sub Companies</h2>
             <form onSubmit={editingSub ? updateSubCompany : addSubCompany} className="inline-form">
               <input 
+                placeholder="Sub Company ID" 
+                value={subCompanyId} 
+                onChange={e => setSubCompanyId(e.target.value)} 
+                required 
+                disabled={!!editingSub}
+              />
+              <input 
                 placeholder="Sub Company Name" 
                 value={subCompanyName} 
                 onChange={e => setSubCompanyName(e.target.value)} 
                 required 
               />
-              <select value={subGroupId} onChange={e => setSubGroupId(e.target.value)} required>
+              <select value={subGroupCid} onChange={e => setSubGroupCid(e.target.value)} required>
                 <option value="">Select Group Company</option>
                 {groupList.map(g => (
-                  <option key={g.grp_id} value={g.grp_id}>{g.grp_company_name}</option>
+                  <option key={g.g_cid} value={g.g_cid}>{g.g_cid} - {g.g_company_name}</option>
                 ))}
               </select>
               <div className="inline-form-actions">
@@ -716,10 +1184,10 @@ export default function Settings() {
             </form>
             <div className="items-grid">
               {subCompanyList.map(s => {
-                const groupCompany = groupList.find(g => g.grp_id === s.grp_id);
+                const groupCompany = groupList.find(g => g.g_cid === s.g_cid);
                 return (
                   <div key={s.s_cmp_id} className="item-card">
-                    <span>{s.s_company_name} - {groupCompany?.grp_company_name || 'N/A'}</span>
+                    <span>{s.s_cmp_id} - {s.s_company_name} - {groupCompany?.g_company_name || 'N/A'}</span>
                     <div className="item-actions">
                       <button className="btn-icon" onClick={() => startEditSub(s)} title="Edit">
                         <Edit size={16} />
@@ -961,6 +1429,337 @@ export default function Settings() {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+
+        {activeTab === 'leaveTypes' && (
+          <div className="settings-section">
+            <h2>Leave Types</h2>
+            <form onSubmit={editingLeaveType ? updateLeaveType : addLeaveType} className="inline-form">
+              <input 
+                placeholder="Leave Name"
+                value={leaveTypeName}
+                onChange={e => setLeaveTypeName(e.target.value)}
+                required
+              />
+              <input 
+                placeholder="Code"
+                value={leaveTypeCode}
+                onChange={e => setLeaveTypeCode(e.target.value)}
+                required
+              />
+              <select value={leaveTypeSubCid} onChange={e => setLeaveTypeSubCid(e.target.value)}>
+                <option value="">All Sub Companies</option>
+                {subCompanyList.map(sc => (
+                  <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
+                ))}
+              </select>
+              <input 
+                type="number"
+                placeholder="Yearly Limit"
+                value={leaveTypeLimit}
+                onChange={e => setLeaveTypeLimit(e.target.value)}
+                min="0"
+              />
+              <label className="checkbox-inline">
+                <input 
+                  type="checkbox"
+                  checked={leaveTypePaid}
+                  onChange={e => setLeaveTypePaid(e.target.checked)}
+                />
+                Paid
+              </label>
+              <label className="checkbox-inline">
+                <input 
+                  type="checkbox"
+                  checked={leaveTypeActive}
+                  onChange={e => setLeaveTypeActive(e.target.checked)}
+                />
+                Active
+              </label>
+              <div className="inline-form-actions">
+                <button type="submit" className="btn btn-primary">
+                  {editingLeaveType ? 'Update' : 'Add'} Leave Type
+                </button>
+                {editingLeaveType && (
+                  <button type="button" onClick={cancelEditLeaveType} className="btn btn-secondary">Cancel</button>
+                )}
+              </div>
+            </form>
+            <div className="items-grid">
+              {leaveTypeList.length === 0 ? (
+                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: 'var(--gray-500)' }}>
+                  No leave types added yet
+                </div>
+              ) : (
+                leaveTypeList.map(l => (
+                  <div key={l.leave_type_id} className="item-card">
+                    <span>
+                      {l.name} ({l.code}) {l.is_paid ? 'Paid' : 'Unpaid'}
+                      {l.yearly_limit !== null ? ` - ${l.yearly_limit}/yr` : ''}
+                      {l.is_active === false ? ' - Inactive' : ''}
+                    </span>
+                    <div className="item-actions">
+                      <button className="btn-icon" onClick={() => startEditLeaveType(l)} title="Edit">
+                        <Edit size={16} />
+                      </button>
+                      <button className="btn-icon btn-icon-danger" onClick={() => deleteLeaveType(l.leave_type_id)} title="Delete">
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'holidays' && (
+          <div className="settings-section">
+            <h2>Holidays</h2>
+            <form onSubmit={editingHoliday ? updateHoliday : addHoliday} className="inline-form">
+              <input 
+                type="date"
+                value={holidayDate}
+                onChange={e => setHolidayDate(e.target.value)}
+                required
+              />
+              <input 
+                placeholder="Holiday Name"
+                value={holidayName}
+                onChange={e => setHolidayName(e.target.value)}
+                required
+              />
+              <select value={holidayGroupId} onChange={e => setHolidayGroupId(e.target.value)} required>
+                <option value="">Select Group Company</option>
+                {groupList.map(g => (
+                  <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
+                ))}
+              </select>
+              <label className="checkbox-inline">
+                <input 
+                  type="checkbox"
+                  checked={holidayPaid}
+                  onChange={e => setHolidayPaid(e.target.checked)}
+                />
+                Paid
+              </label>
+              <div className="inline-form-actions">
+                <button type="submit" className="btn btn-primary">
+                  {editingHoliday ? 'Update' : 'Add'} Holiday
+                </button>
+                {editingHoliday && (
+                  <button type="button" onClick={cancelEditHoliday} className="btn btn-secondary">Cancel</button>
+                )}
+              </div>
+            </form>
+            <div className="items-grid">
+              {holidayList.length === 0 ? (
+                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: 'var(--gray-500)' }}>
+                  No holidays added yet
+                </div>
+              ) : (
+                holidayList.map(h => (
+                  <div key={h.holiday_id} className="item-card">
+                    <span>
+                      {formatDate(h.holiday_date)} - {h.holiday_name} ({h.is_paid ? 'Paid' : 'Unpaid'})
+                    </span>
+                    <div className="item-actions">
+                      <button className="btn-icon" onClick={() => startEditHoliday(h)} title="Edit">
+                        <Edit size={16} />
+                      </button>
+                      <button className="btn-icon btn-icon-danger" onClick={() => deleteHoliday(h.holiday_id)} title="Delete">
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'payrollRules' && (
+          <div className="settings-section">
+            <h2>Payroll Rules</h2>
+            <form onSubmit={editingRule ? updatePayrollRule : addPayrollRule} className="inline-form">
+              <input 
+                placeholder="Rule Name"
+                value={ruleName}
+                onChange={e => setRuleName(e.target.value)}
+                required
+              />
+              <select value={ruleSubCid} onChange={e => setRuleSubCid(e.target.value)} required>
+                <option value="">Select Sub Company</option>
+                {subCompanyList.map(sc => (
+                  <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
+                ))}
+              </select>
+              <select value={ruleTargetPayId} onChange={e => setRuleTargetPayId(e.target.value)}>
+                <option value="">Target Pay Head</option>
+                {payHeadList.map(p => (
+                  <option key={p.pay_id} value={p.pay_id}>{p.head_name}</option>
+                ))}
+              </select>
+              <input 
+                placeholder="Expression (e.g. BASIC * 0.1)"
+                value={ruleExpression}
+                onChange={e => setRuleExpression(e.target.value)}
+                required
+              />
+              <label className="checkbox-inline">
+                <input 
+                  type="checkbox"
+                  checked={ruleActive}
+                  onChange={e => setRuleActive(e.target.checked)}
+                />
+                Active
+              </label>
+              <div className="inline-form-actions">
+                <button type="submit" className="btn btn-primary">
+                  {editingRule ? 'Update' : 'Add'} Rule
+                </button>
+                {editingRule && (
+                  <button type="button" onClick={cancelEditPayrollRule} className="btn btn-secondary">Cancel</button>
+                )}
+              </div>
+            </form>
+            <div className="items-grid">
+              {ruleList.length === 0 ? (
+                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: 'var(--gray-500)' }}>
+                  No payroll rules added yet
+                </div>
+              ) : (
+                ruleList.map(r => (
+                  <div key={r.payroll_rule_id} className="item-card">
+                    <span>
+                      {r.rule_name} - {r.expression_text}
+                      {r.targetPayHead?.head_name ? ` -> ${r.targetPayHead.head_name}` : ''}
+                      {r.is_active === false ? ' (Inactive)' : ''}
+                    </span>
+                    <div className="item-actions">
+                      <button className="btn-icon" onClick={() => startEditPayrollRule(r)} title="Edit">
+                        <Edit size={16} />
+                      </button>
+                      <button className="btn-icon btn-icon-danger" onClick={() => deletePayrollRule(r.payroll_rule_id)} title="Delete">
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'access' && (
+          <div className="settings-section">
+            <h2>Access Control</h2>
+            <div className="settings-section">
+              <h3>Create User</h3>
+              <form onSubmit={addUser} className="inline-form">
+                <input 
+                  placeholder="Username" 
+                  value={newUserName} 
+                  onChange={e => setNewUserName(e.target.value)}
+                  required
+                />
+                <input 
+                  type="password"
+                  placeholder="Password" 
+                  value={newUserPassword} 
+                  onChange={e => setNewUserPassword(e.target.value)}
+                  required
+                />
+                <select value={newUserRoleId} onChange={e => setNewUserRoleId(e.target.value)} required>
+                  <option value="">Select Role</option>
+                  {roleList.map(role => (
+                    <option key={role.role_id} value={role.role_id}>{role.role_name}</option>
+                  ))}
+                </select>
+                <select value={newUserGroupId} onChange={e => setNewUserGroupId(e.target.value)}>
+                  <option value="">Group (Optional)</option>
+                  {groupList.map(g => (
+                    <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
+                  ))}
+                </select>
+                <select value={newUserSubCid} onChange={e => setNewUserSubCid(e.target.value)}>
+                  <option value="">Sub Company (Optional)</option>
+                  {subCompanyList.map(sc => (
+                    <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
+                  ))}
+                </select>
+                <select value={newUserBranchId} onChange={e => setNewUserBranchId(e.target.value)}>
+                  <option value="">Branch (Optional)</option>
+                  {availableBranches.map(b => (
+                    <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
+                  ))}
+                </select>
+                <div className="inline-form-actions">
+                  <button type="submit" className="btn btn-primary">Create User</button>
+                </div>
+              </form>
+              <div className="items-grid">
+                {userList.length === 0 ? (
+                  <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: 'var(--gray-500)' }}>
+                    No users found
+                  </div>
+                ) : (
+                  userList.map(u => (
+                    <div key={u.user_id} className="item-card">
+                      <span>
+                        {u.username} - {u.role?.role_name || 'Role'}
+                        {u.g_cid ? ` | ${u.g_cid}` : ''}
+                        {u.s_cid ? ` | ${u.s_cid}` : ''}
+                        {u.brn_id ? ` | ${u.brn_id}` : ''}
+                        {u.is_active === false ? ' (Inactive)' : ''}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="settings-section">
+              <h3>Role Permissions</h3>
+              <form onSubmit={saveRolePermissions} className="inline-form">
+                <select value={selectedRoleId} onChange={e => handleSelectRole(e.target.value)} required>
+                  <option value="">Select Role</option>
+                  {roleList.map(role => (
+                    <option key={role.role_id} value={role.role_id}>{role.role_name}</option>
+                  ))}
+                </select>
+                <textarea
+                  rows="6"
+                  placeholder="Permissions JSON"
+                  value={rolePermissionsText}
+                  onChange={e => setRolePermissionsText(e.target.value)}
+                  style={{ width: '100%' }}
+                />
+                <div className="inline-form-actions">
+                  <button type="submit" className="btn btn-primary">Save Permissions</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'defaults' && (
+          <div className="settings-section">
+            <h2>Defaults</h2>
+            <form onSubmit={saveAttendanceDefault} className="inline-form">
+              <label className="checkbox-inline">Attendance Default Status</label>
+              <select value={attendanceDefault} onChange={e => setAttendanceDefault(e.target.value)} required>
+                <option value="Present">Present</option>
+                <option value="Absent">Absent</option>
+                <option value="WFH">WFH</option>
+                <option value="Leave">Leave</option>
+                <option value="Holiday">Holiday</option>
+              </select>
+              <div className="inline-form-actions">
+                <button type="submit" className="btn btn-primary">Save Default</button>
+              </div>
+            </form>
           </div>
         )}
       </div>

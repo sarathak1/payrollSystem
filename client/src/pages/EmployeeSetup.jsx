@@ -11,6 +11,7 @@ export default function EmployeeSetup() {
   const [formData, setFormData] = useState({
     pan: '',
     aadhar_no: '',
+    gender: '',
     dob: '',
     s_cid: '',
     brn_id: '',
@@ -23,6 +24,10 @@ export default function EmployeeSetup() {
     bank_name: '',
     account_no: '',
     ifsc: '',
+    pf_applicable: false,
+    uan: '',
+    esic_applicable: false,
+    esic_number: '',
     mobile: '',
     emergency_contact: ''
   })
@@ -67,14 +72,43 @@ export default function EmployeeSetup() {
   }
 
   const handleChange = (e) => {
-    const { name, value } = e.target
-    setFormData(prev => ({ ...prev, [name]: value }))
+    const { name, value, type, checked } = e.target
+    setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }))
+
+    if (name === 's_cid') {
+      const matchingBranch = branches.find(b => b.s_cid === value)
+      setFormData(prev => ({
+        ...prev,
+        s_cid: value,
+        brn_id: matchingBranch ? String(matchingBranch.brn_id) : ''
+      }))
+    }
+
+    if (name === 'brn_id' && value) {
+      fetch(`/api/filter-context?brn_id=${value}`)
+        .then(r => r.json())
+        .then(ctx => {
+          setFormData(prev => ({
+            ...prev,
+            brn_id: value,
+            s_cid: ctx.s_cid || prev.s_cid
+          }))
+        })
+        .catch(() => {})
+    }
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    const normalizedPan = String(formData.pan || '').toUpperCase()
+    if (normalizedPan.length !== 10 || normalizedPan[3] !== 'P') {
+      toast.error('Invalid PAN: 4th character must be P')
+      return
+    }
+
     const payload = {
       ...formData,
+      pan: normalizedPan,
       brn_id: parseInt(formData.brn_id),
       dept_id: parseInt(formData.dept_id),
       desig_id: parseInt(formData.desig_id),
@@ -108,6 +142,7 @@ export default function EmployeeSetup() {
       setFormData({
         pan: '',
         aadhar_no: '',
+        gender: '',
         dob: '',
         s_cid: '',
         brn_id: '',
@@ -120,6 +155,10 @@ export default function EmployeeSetup() {
         bank_name: '',
         account_no: '',
         ifsc: '',
+        pf_applicable: false,
+        uan: '',
+        esic_applicable: false,
+        esic_number: '',
         mobile: '',
         emergency_contact: ''
       })
@@ -226,11 +265,17 @@ export default function EmployeeSetup() {
 
           <div className="form-row">
             <div className="form-group">
-              <label>Date of Birth</label>
-              <input name="dob" type="date" value={formData.dob} onChange={handleChange} />
+              <label>Gender *</label>
+              <select name="gender" value={formData.gender} onChange={handleChange} required>
+                <option value="">Select Gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
             </div>
             <div className="form-group">
-              {/* Empty slot for alignment */}
+              <label>Date of Birth</label>
+              <input name="dob" type="date" value={formData.dob} onChange={handleChange} />
             </div>
           </div>
 
@@ -248,7 +293,7 @@ export default function EmployeeSetup() {
               <label>Branch *</label>
               <select name="brn_id" value={formData.brn_id} onChange={handleChange} required>
                 <option value="">Select Branch</option>
-                {branches.map(b => (
+                {branches.filter(b => !formData.s_cid || b.s_cid === formData.s_cid).map(b => (
                   <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
                 ))}
               </select>
@@ -410,6 +455,27 @@ export default function EmployeeSetup() {
             <div className="form-group">
               <label>Mobile</label>
               <input name="mobile" value={formData.mobile} onChange={handleChange} />
+            </div>
+          </div>
+
+          <div className="form-section-header">
+            <h4>PF & ESIC</h4>
+          </div>
+
+          <div className="form-row">
+            <div className="form-group">
+              <label>
+                <input type="checkbox" name="pf_applicable" checked={!!formData.pf_applicable} onChange={handleChange} />
+                {' '}PF Applicable
+              </label>
+              <input name="uan" value={formData.uan} onChange={handleChange} placeholder="UAN Number" disabled={!formData.pf_applicable} />
+            </div>
+            <div className="form-group">
+              <label>
+                <input type="checkbox" name="esic_applicable" checked={!!formData.esic_applicable} onChange={handleChange} />
+                {' '}ESIC Applicable
+              </label>
+              <input name="esic_number" value={formData.esic_number} onChange={handleChange} placeholder="ESIC Number" disabled={!formData.esic_applicable} />
             </div>
           </div>
 

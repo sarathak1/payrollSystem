@@ -13,6 +13,8 @@ model GroupCompany {
   updatedAt      DateTime     @updatedAt
 
   subCompanies   SubCompany[]
+  appUsers       AppUser[]
+  holidays       Holiday[]
 }
 
 model SubCompany {
@@ -33,6 +35,10 @@ model SubCompany {
   groupCompany   GroupCompany @relation(fields: [g_cid], references: [g_cid], onDelete: Cascade)
   branches       Branch[]   @relation("SubCompanyBranches")
   employees      Employee[] @relation("SubCompanyEmployees")
+  appUsers       AppUser[]
+  payHeads       PayHead[]
+  leaveTypes     LeaveType[]
+  payrollRules   PayrollRule[]
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 }
@@ -45,6 +51,7 @@ model Branch {
   // Relations
   subCompany SubCompany @relation("SubCompanyBranches", fields: [s_cid], references: [s_cmp_id], onDelete: Cascade)
   employees  Employee[]
+  appUsers   AppUser[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -102,6 +109,17 @@ model PayHead {
   pay_id     Int    @id @default(autoincrement())
   head_name  String @db.VarChar(40)
   head_type  String // Income, Deduction, Reimbursement
+  s_cid      String? @db.VarChar(10)
+  calculation_method String? @db.VarChar(20) // Fixed, Percentage, Formula, Slab, Prorata
+  formula_expression String? @db.Text
+  depends_on_pay_id  Int?
+  display_order      Int      @default(0)
+  is_active          Boolean  @default(true)
+
+  dependsOn PayHead?  @relation("PayHeadDependency", fields: [depends_on_pay_id], references: [pay_id], onDelete: SetNull)
+  dependents PayHead[] @relation("PayHeadDependency")
+  subCompany SubCompany? @relation(fields: [s_cid], references: [s_cmp_id], onDelete: SetNull)
+  targetRules PayrollRule[] @relation("RuleTargetPayHead")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -113,12 +131,16 @@ model Employee {
   emp_id                String   @id @db.VarChar(9)
   pan                   String   @unique @db.VarChar(10)
   aadhar_no             String   @unique @db.VarChar(16)
+  gender                String?  @db.VarChar(12)
   s_cid                 String   @db.VarChar(10)
   brn_id                Int?
   dept_id               Int?
   desig_id              Int?
   shift_id              Int?
   reporting_to          String?  @db.VarChar(9)
+  pf_applicable         Boolean  @default(false)
+  uan                   String?  @db.VarChar(20)
+  esic_applicable       Boolean  @default(false)
   esic_number           String?  @db.VarChar(17)
   pf_number             String?  @db.VarChar(22)
   dob                   DateTime? @db.Date
@@ -142,6 +164,8 @@ model Employee {
   attendanceRecords Attendance[]
   salaryStructure   SalaryStructure[]
   payrollRecords    Payroll[]
+  leaveBalances     EmployeeLeaveBalance[]
+  leaveRequests     LeaveRequest[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -151,7 +175,8 @@ model Attendance {
   attendance_id  Int      @id @default(autoincrement())
   emp_id         String   @db.VarChar(9)
   date           DateTime @db.Date
-  status         String   @db.VarChar(10) // Present, Absent, PaidLeave, Unpaid, Sunday, Holiday
+  status         String   @db.VarChar(20) // Present, Absent, PaidLeave, Unpaid, Sunday, Holiday, WFH, CustomLeave
+  leave_type_id  Int?
   hours_worked   Float?
   approved_by    String?  @db.VarChar(9)
   approved_at    DateTime?
@@ -159,6 +184,7 @@ model Attendance {
 
   // Relations
   employee       Employee @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
+  leaveType      LeaveType? @relation(fields: [leave_type_id], references: [leave_type_id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -227,4 +253,138 @@ model Payroll {
 
   @@unique([emp_id, month, year])
   @@map("payroll")
+}
+
+model Role {
+  role_id      Int      @id @default(autoincrement())
+  role_name    String   @unique @db.VarChar(40)
+  description  String?  @db.VarChar(255)
+  permissions_json String? @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  users        AppUser[]
+
+  @@map("roles")
+}
+
+model AppUser {
+  user_id       Int      @id @default(autoincrement())
+  username      String   @unique @db.VarChar(40)
+  password_hash String   @db.VarChar(255)
+  role_id       Int
+  g_cid         String?  @db.VarChar(9)
+  s_cid         String?  @db.VarChar(10)
+  brn_id        Int?
+  is_active     Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  role          Role        @relation(fields: [role_id], references: [role_id], onDelete: Restrict)
+  groupCompany  GroupCompany? @relation(fields: [g_cid], references: [g_cid], onDelete: SetNull)
+  subCompany    SubCompany? @relation(fields: [s_cid], references: [s_cmp_id], onDelete: SetNull)
+  branch        Branch?     @relation(fields: [brn_id], references: [brn_id], onDelete: SetNull)
+
+  @@map("app_users")
+}
+
+model LeaveType {
+  leave_type_id  Int      @id @default(autoincrement())
+  name           String   @db.VarChar(40)
+  code           String   @db.VarChar(20)
+  is_paid        Boolean  @default(false)
+  yearly_limit   Int?
+  s_cid          String?  @db.VarChar(10)
+  is_active      Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  subCompany     SubCompany? @relation(fields: [s_cid], references: [s_cmp_id], onDelete: SetNull)
+  balances       EmployeeLeaveBalance[]
+  requests       LeaveRequest[]
+  attendanceRecords Attendance[]
+
+  @@unique([code, s_cid])
+  @@map("leave_types")
+}
+
+model EmployeeLeaveBalance {
+  balance_id      Int      @id @default(autoincrement())
+  emp_id          String   @db.VarChar(9)
+  leave_type_id   Int
+  year            Int
+  used_days       Float    @default(0)
+  allocated_days  Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  employee        Employee @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
+  leaveType       LeaveType @relation(fields: [leave_type_id], references: [leave_type_id], onDelete: Cascade)
+
+  @@unique([emp_id, leave_type_id, year])
+  @@map("employee_leave_balances")
+}
+
+model LeaveRequest {
+  leave_request_id Int      @id @default(autoincrement())
+  emp_id           String   @db.VarChar(9)
+  leave_type_id    Int
+  from_date        DateTime @db.Date
+  to_date          DateTime @db.Date
+  days_count       Float
+  status           String   @db.VarChar(20) // Draft, Approved, Rejected
+  remarks          String?  @db.Text
+  approved_by      String?  @db.VarChar(9)
+  approved_at      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  employee         Employee @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
+  leaveType        LeaveType @relation(fields: [leave_type_id], references: [leave_type_id], onDelete: Restrict)
+
+  @@map("leave_requests")
+}
+
+model Holiday {
+  holiday_id      Int      @id @default(autoincrement())
+  g_cid           String   @db.VarChar(9)
+  holiday_date    DateTime @db.Date
+  holiday_name    String   @db.VarChar(80)
+  is_paid         Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  groupCompany    GroupCompany @relation(fields: [g_cid], references: [g_cid], onDelete: Cascade)
+
+  @@unique([g_cid, holiday_date])
+  @@map("holidays")
+}
+
+model PayrollRule {
+  payroll_rule_id  Int      @id @default(autoincrement())
+  s_cid            String   @db.VarChar(10)
+  rule_name        String   @db.VarChar(80)
+  expression_text  String   @db.Text
+  parsed_blocks    String?  @db.Text
+  target_pay_id    Int?
+  is_active        Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  subCompany       SubCompany @relation(fields: [s_cid], references: [s_cmp_id], onDelete: Cascade)
+  targetPayHead    PayHead? @relation("RuleTargetPayHead", fields: [target_pay_id], references: [pay_id], onDelete: SetNull)
+
+  @@map("payroll_rules")
+}
+
+model AppSetting {
+  setting_id       Int      @id @default(autoincrement())
+  setting_key      String   @unique @db.VarChar(80)
+  setting_value    String   @db.Text
+  setting_scope    String   @default("GLOBAL") @db.VarChar(20)
+  scope_ref        String?  @db.VarChar(20)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("app_settings")
 }

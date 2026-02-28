@@ -319,6 +319,34 @@ h6 { font-size: 0.875rem; }
   font-size: 0.9375rem;
 }
 
+.filters-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+
+.filters-row select {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--gray-300);
+  border-radius: var(--radius-lg);
+  background: white;
+  color: var(--gray-900);
+  font-size: 0.9375rem;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236B7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-3) center;
+  padding-right: var(--space-8);
+}
+
+.filters-row select:focus {
+  outline: none;
+  border-color: var(--primary-500);
+  box-shadow: 0 0 0 3px var(--primary-50);
+}
+
 /* ========================================
    BUTTONS
    ======================================== */
@@ -1306,13 +1334,20 @@ tbody td {
 }
 
 .inline-form input,
-.inline-form select {
+.inline-form select,
+.inline-form textarea {
   flex: 1;
   min-width: 200px;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--gray-300);
   border-radius: var(--radius-lg);
   font-size: 0.9375rem;
+}
+
+.inline-form textarea {
+  min-height: 120px;
+  resize: vertical;
+  width: 100%;
 }
 
 .inline-form select {
@@ -1323,6 +1358,24 @@ tbody td {
   padding-right: var(--space-8);
   background-color: white;
   cursor: pointer;
+}
+
+.checkbox-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--gray-300);
+  border-radius: var(--radius-lg);
+  background: white;
+  color: var(--gray-700);
+  font-size: 0.9375rem;
+}
+
+.checkbox-inline input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary-600);
 }
 
 .inline-form-actions {
@@ -1620,7 +1673,8 @@ tbody td {
   }
 
   .inline-form input,
-  .inline-form select {
+  .inline-form select,
+  .inline-form textarea {
     min-width: 100%;
   }
 

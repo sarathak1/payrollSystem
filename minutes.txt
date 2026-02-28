@@ -1,0 +1,26 @@
+with effect from date for payroll(can be multiple) 
+methods can be used for pay structure
+in pay structure formula add logical operations( eg if female && salary < 25000 then pta deduction applied)
+pay head can depend on each other (basic 50 % is hra)
+if we select the lowest dropbox, the previous drop box should be auto filled
+and vice versa
+
+paid leaves addition to employee ( and leaves after that are unpaid auto calculate, wfh calculation( different marking))
+
+paid holidays custom setup
+
+custom leaves  setup ( they can add any leave( wfh , paid, any other leave) limit 15*)
+
+gender in employee
+
+presentation by defualt present(  only for devlopment , in production it is absent)
+
+once  approved it should not change, payroll calculation
+ 
+ filter for screens, which we can use to see only sub company or a particulatr company
+
+different logins for branch
+
+can add validation to pan ( basic basic)(4th digit  is always P)
+
+in emloyee master add pf  & esic

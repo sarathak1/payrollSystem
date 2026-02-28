@@ -13,15 +13,56 @@ export default function Payroll() {
   const [selectedPayroll, setSelectedPayroll] = useState(null)
   const [salaryStructure, setSalaryStructure] = useState([])
   const [showStructure, setShowStructure] = useState(false)
+  const [groups, setGroups] = useState([])
+  const [subCompanies, setSubCompanies] = useState([])
+  const [branches, setBranches] = useState([])
+  const [filterGroup, setFilterGroup] = useState('')
+  const [filterSubCompany, setFilterSubCompany] = useState('')
+  const [filterBranch, setFilterBranch] = useState('')
+
+  useEffect(() => {
+    const saved = JSON.parse(localStorage.getItem('screenFilters') || '{}')
+    setFilterGroup(saved.g_cid || '')
+    setFilterSubCompany(saved.s_cid || '')
+    setFilterBranch(saved.brn_id ? String(saved.brn_id) : '')
+    fetchFilterData()
+  }, [])
+
+  useEffect(() => {
+    localStorage.setItem('screenFilters', JSON.stringify({
+      g_cid: filterGroup || null,
+      s_cid: filterSubCompany || null,
+      brn_id: filterBranch ? parseInt(filterBranch) : null
+    }))
+  }, [filterGroup, filterSubCompany, filterBranch])
 
   useEffect(() => {
     fetchEmployees()
     fetchPayroll()
-  }, [month, year])
+  }, [month, year, filterGroup, filterSubCompany, filterBranch])
+
+  const fetchFilterData = async () => {
+    try {
+      const [groupData, subData, branchData] = await Promise.all([
+        fetch('/api/group-companies').then(r => r.json()),
+        fetch('/api/sub-companies').then(r => r.json()),
+        fetch('/api/branches').then(r => r.json())
+      ])
+      setGroups(Array.isArray(groupData) ? groupData : [])
+      setSubCompanies(Array.isArray(subData) ? subData : [])
+      setBranches(Array.isArray(branchData) ? branchData : [])
+    } catch (err) {
+      console.error('Error fetching filter data:', err)
+    }
+  }
 
   const fetchEmployees = async () => {
     try {
-      const res = await fetch('/api/employees')
+      const params = new URLSearchParams()
+      if (filterGroup) params.append('g_cid', filterGroup)
+      if (filterSubCompany) params.append('s_cid', filterSubCompany)
+      if (filterBranch) params.append('brn_id', filterBranch)
+      const res = await fetch(`/api/employees?${params.toString()}`)
       const data = await res.json()
       setEmployees(Array.isArray(data) ? data : [])
     } catch (err) {
@@ -31,7 +72,11 @@ export default function Payroll() {
 
   const fetchPayroll = async () => {
     try {
-      const res = await fetch(`/api/payroll?month=${month}&year=${year}`)
+      const params = new URLSearchParams({ month, year })
+      if (filterGroup) params.append('g_cid', filterGroup)
+      if (filterSubCompany) params.append('s_cid', filterSubCompany)
+      if (filterBranch) params.append('brn_id', filterBranch)
+      const res = await fetch(`/api/payroll?${params.toString()}`)
       const data = await res.json()
       setPayrollList(Array.isArray(data) ? data : [])
     } catch (err) {
@@ -93,6 +138,29 @@ export default function Payroll() {
     }
   }
 
+  const handleUnapprove = async (payroll_id) => {
+    try {
+      const token = localStorage.getItem('authToken')
+      const res = await fetch(`/api/payroll/${payroll_id}/unapprove`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        }
+      })
+
+      if (res.ok) {
+        fetchPayroll()
+        toast.success('Payroll moved back to Draft')
+      } else {
+        const data = await res.json()
+        toast.error(data.error || 'Failed to unapprove payroll')
+      }
+    } catch (err) {
+      toast.error(`Error unapproving payroll: ${err.message}`)
+    }
+  }
+
   const handleViewStructure = async (emp_id) => {
     await fetchSalaryStructure(emp_id)
     setShowStructure(true)
@@ -109,6 +177,31 @@ export default function Payroll() {
     <div className="page-container">
       <div className="page-header">
         <h1>Payroll Management</h1>
+      </div>
+
+      <div className="filters-row">
+        <select value={filterGroup} onChange={(e) => { setFilterGroup(e.target.value); setFilterSubCompany(''); setFilterBranch('') }}>
+          <option value="">All Group Companies</option>
+          {groups.map(g => (
+            <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
+          ))}
+        </select>
+        <select value={filterSubCompany} onChange={(e) => { setFilterSubCompany(e.target.value); setFilterBranch('') }}>
+          <option value="">All Sub Companies</option>
+          {subCompanies
+            .filter(sc => !filterGroup || sc.g_cid === filterGroup)
+            .map(sc => (
+              <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
+            ))}
+        </select>
+        <select value={filterBranch} onChange={(e) => setFilterBranch(e.target.value)}>
+          <option value="">All Branches</option>
+          {branches
+            .filter(b => !filterSubCompany || b.s_cid === filterSubCompany)
+            .map(b => (
+              <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
+            ))}
+        </select>
       </div>
 
       <div className="payroll-content">
@@ -275,6 +368,14 @@ export default function Payroll() {
                           className="btn btn-sm btn-primary"
                         >
                           Approve
+                        </button>
+                      )}
+                      {pr.status === 'Approved' && (
+                        <button 
+                          onClick={() => handleUnapprove(pr.payroll_id)}
+                          className="btn btn-sm btn-danger"
+                        >
+                          Unapprove
                         </button>
                       )}
                       <button 

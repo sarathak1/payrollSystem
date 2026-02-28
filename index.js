@@ -2,14 +2,90 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 const { PrismaClient } = require('@prisma/client');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
 const prisma = new PrismaClient();
+
+const ROLES = {
+  SUPER_ADMIN: 'Super Admin',
+  COMPANY_ADMIN: 'Company Admin',
+  BRANCH_ADMIN: 'Branch Admin',
+  HR: 'HR'
+};
 
 // Middleware
 app.use(cors());
 app.use(express.json());
+
+function parseJSONSafe(text, fallback) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return fallback;
+  }
+}
+
+function parseBooleanFlag(value, defaultValue = false) {
+  if (value === undefined || value === null || value === '') return defaultValue;
+  if (typeof value === 'boolean') return value;
+  return String(value).toLowerCase() === 'true';
+}
+
+function mapPayrollExpressionToBlocks(expressionText) {
+  const normalized = String(expressionText || '').trim();
+  if (!normalized) return [];
+  const block = { type: 'RAW', value: normalized };
+  if (/\bif\b/i.test(normalized)) block.type = 'IF';
+  if (/\b(and|&&)\b/i.test(normalized)) block.hasAnd = true;
+  if (/\b(or|\|\|)\b/i.test(normalized)) block.hasOr = true;
+  return [block];
+}
+
+function validatePayrollExpression(expressionText) {
+  const text = String(expressionText || '').trim();
+  if (!text) return { valid: false, error: 'Expression cannot be empty' };
+  if (text.length > 1000) return { valid: false, error: 'Expression too long' };
+  const invalidChars = /[^a-zA-Z0-9_\s()<>!=&|+\-*/.,'":%]/;
+  if (invalidChars.test(text)) return { valid: false, error: 'Expression contains invalid characters' };
+  return { valid: true };
+}
+
+async function getAttendanceDefaultStatus() {
+  const setting = await prisma.appSetting.findUnique({ where: { setting_key: 'attendance_default_status' } });
+  return setting?.setting_value || 'Absent';
+}
+
+function buildEmployeeWhereFromFilters(query = {}) {
+  const where = {};
+  if (query.emp_id) where.emp_id = query.emp_id;
+  if (query.s_cid) where.s_cid = query.s_cid;
+  if (query.brn_id) where.brn_id = parseInt(query.brn_id);
+  if (query.g_cid) {
+    where.subCompany = {
+      is: { g_cid: query.g_cid }
+    };
+  }
+  return where;
+}
+
+function getUserFromToken(req) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7);
+  try {
+    return jwt.verify(token, JWT_SECRET);
+  } catch {
+    return null;
+  }
+}
+
+function ensureRole(user, allowedRoles = []) {
+  return !!user && allowedRoles.includes(user.role);
+}
 
 // Helper: generate Employee ID based on SubCompany prefixes/suffixes
 async function generateEmployeeId(s_cid) {
@@ -27,6 +103,216 @@ async function generateEmployeeId(s_cid) {
 // Base route
 app.get('/', (req, res) => {
   res.json({ message: 'Payroll Management System API is running...' });
+});
+
+app.post('/api/auth/bootstrap', async (req, res) => {
+  try {
+    const defaultRoles = [ROLES.SUPER_ADMIN, ROLES.COMPANY_ADMIN, ROLES.BRANCH_ADMIN, ROLES.HR];
+    for (const roleName of defaultRoles) {
+      const existing = await prisma.role.findFirst({ where: { role_name: roleName } });
+      if (!existing) {
+        await prisma.role.create({ data: { role_name: roleName, permissions_json: JSON.stringify({ modules: 'all' }) } });
+      }
+    }
+
+    const superRole = await prisma.role.findFirst({ where: { role_name: ROLES.SUPER_ADMIN } });
+    const existingUser = await prisma.appUser.findFirst({ where: { username: 'superadmin' } });
+    if (!existingUser && superRole) {
+      const hash = await bcrypt.hash('admin123', 10);
+      await prisma.appUser.create({
+        data: {
+          username: 'superadmin',
+          password_hash: hash,
+          role_id: superRole.role_id,
+          is_active: true
+        }
+      });
+    }
+
+    const existingSetting = await prisma.appSetting.findUnique({ where: { setting_key: 'attendance_default_status' } });
+    if (!existingSetting) {
+      await prisma.appSetting.create({
+        data: {
+          setting_key: 'attendance_default_status',
+          setting_value: 'Present',
+          setting_scope: 'GLOBAL'
+        }
+      });
+    }
+
+    res.json({ success: true, message: 'Bootstrap completed', defaultUser: 'superadmin/admin123' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const { username, password } = req.body;
+  if (!username || !password) return res.status(400).json({ error: 'Username and password are required' });
+
+  try {
+    const user = await prisma.appUser.findFirst({
+      where: { username },
+      include: { role: true }
+    });
+    if (!user || !user.is_active) return res.status(401).json({ error: 'Invalid credentials' });
+
+    const ok = await bcrypt.compare(password, user.password_hash);
+    if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
+
+    const payload = {
+      userId: user.user_id,
+      username: user.username,
+      role: user.role.role_name,
+      g_cid: user.g_cid || null,
+      s_cid: user.s_cid || null,
+      brn_id: user.brn_id || null
+    };
+
+    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '8h' });
+    res.json({ token, user: payload });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/roles', async (req, res) => {
+  try {
+    const roles = await prisma.role.findMany({ orderBy: { role_name: 'asc' } });
+    res.json(roles);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/roles/:role_id/permissions', async (req, res) => {
+  try {
+    const roleId = parseInt(req.params.role_id);
+    const { permissions } = req.body;
+    if (!permissions || typeof permissions !== 'object') {
+      return res.status(400).json({ error: 'permissions object is required' });
+    }
+    const updated = await prisma.role.update({
+      where: { role_id: roleId },
+      data: { permissions_json: JSON.stringify(permissions) }
+    });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/users', async (req, res) => {
+  try {
+    const { username, password, role_id, g_cid = null, s_cid = null, brn_id = null, is_active = true } = req.body;
+    if (!username || !password || !role_id) {
+      return res.status(400).json({ error: 'username, password and role_id are required' });
+    }
+    const hash = await bcrypt.hash(password, 10);
+    const created = await prisma.appUser.create({
+      data: {
+        username,
+        password_hash: hash,
+        role_id: parseInt(role_id),
+        g_cid,
+        s_cid,
+        brn_id: brn_id ? parseInt(brn_id) : null,
+        is_active: parseBooleanFlag(is_active, true)
+      },
+      include: { role: true }
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/users', async (req, res) => {
+  try {
+    const { role_id, g_cid, s_cid, brn_id } = req.query;
+    const where = {
+      ...(role_id ? { role_id: parseInt(role_id) } : {}),
+      ...(g_cid ? { g_cid } : {}),
+      ...(s_cid ? { s_cid } : {}),
+      ...(brn_id ? { brn_id: parseInt(brn_id) } : {})
+    };
+    const users = await prisma.appUser.findMany({ where, include: { role: true } });
+    res.json(users);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/settings', async (req, res) => {
+  try {
+    const settings = await prisma.appSetting.findMany();
+    res.json(settings);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/settings/:key', async (req, res) => {
+  const key = req.params.key;
+  const { setting_value, setting_scope = 'GLOBAL', scope_ref = null } = req.body;
+  if (setting_value === undefined) return res.status(400).json({ error: 'setting_value is required' });
+
+  try {
+    const existing = await prisma.appSetting.findUnique({ where: { setting_key: key } });
+    if (existing) {
+      const updated = await prisma.appSetting.update({
+        where: { setting_key: key },
+        data: { setting_value: String(setting_value), setting_scope, scope_ref }
+      });
+      return res.json(updated);
+    }
+
+    const created = await prisma.appSetting.create({
+      data: { setting_key: key, setting_value: String(setting_value), setting_scope, scope_ref }
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/filter-context', async (req, res) => {
+  try {
+    const { g_cid, s_cid, brn_id } = req.query;
+
+    if (brn_id) {
+      const branch = await prisma.branch.findUnique({
+        where: { brn_id: parseInt(brn_id) },
+        include: { subCompany: { include: { groupCompany: true } } }
+      });
+      if (!branch) return res.status(404).json({ error: 'Branch not found' });
+      return res.json({
+        g_cid: branch.subCompany?.groupCompany?.g_cid || null,
+        s_cid: branch.s_cid,
+        brn_id: branch.brn_id
+      });
+    }
+
+    if (s_cid) {
+      const sub = await prisma.subCompany.findUnique({ where: { s_cmp_id: s_cid }, include: { groupCompany: true } });
+      if (!sub) return res.status(404).json({ error: 'Sub company not found' });
+      return res.json({
+        g_cid: sub.g_cid,
+        s_cid: sub.s_cmp_id,
+        brn_id: null
+      });
+    }
+
+    if (g_cid) {
+      const group = await prisma.groupCompany.findUnique({ where: { g_cid } });
+      if (!group) return res.status(404).json({ error: 'Group company not found' });
+      return res.json({ g_cid, s_cid: null, brn_id: null });
+    }
+
+    return res.status(400).json({ error: 'Pass one of g_cid, s_cid, brn_id' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Phase 1: Group & Sub Companies (existing)
@@ -345,14 +631,39 @@ app.delete('/api/shift-timings/:shift_id', async (req, res) => {
 
 // Pay Heads
 app.post('/api/pay-heads', async (req, res) => {
-  const { head_name, head_type } = req.body;
+  const {
+    head_name,
+    head_type,
+    s_cid = null,
+    calculation_method = 'Fixed',
+    formula_expression = null,
+    depends_on_pay_id = null,
+    display_order = 0,
+    is_active = true
+  } = req.body;
   if (!head_name || !head_type) return res.status(400).json({ error: 'head_name and head_type required' });
-  const pay = await prisma.payHead.create({ data: { head_name, head_type } });
+  const pay = await prisma.payHead.create({
+    data: {
+      head_name,
+      head_type,
+      s_cid,
+      calculation_method,
+      formula_expression,
+      depends_on_pay_id: depends_on_pay_id ? parseInt(depends_on_pay_id) : null,
+      display_order: parseInt(display_order || 0),
+      is_active: parseBooleanFlag(is_active, true)
+    }
+  });
   res.status(201).json(pay);
 });
 
 app.get('/api/pay-heads', async (req, res) => {
-  const pays = await prisma.payHead.findMany();
+  const { s_cid, include_inactive } = req.query;
+  const where = {
+    ...(s_cid ? { OR: [{ s_cid }, { s_cid: null }] } : {}),
+    ...(include_inactive === 'true' ? {} : { is_active: true })
+  };
+  const pays = await prisma.payHead.findMany({ where, include: { dependsOn: true }, orderBy: [{ display_order: 'asc' }, { head_name: 'asc' }] });
   res.json(pays);
 });
 
@@ -365,9 +676,12 @@ app.get('/api/pay-heads/:pay_id', async (req, res) => {
 
 app.put('/api/pay-heads/:pay_id', async (req, res) => {
   const id = parseInt(req.params.pay_id);
-  const { head_name, head_type } = req.body;
+  const payload = { ...req.body };
   try {
-    const updated = await prisma.payHead.update({ where: { pay_id: id }, data: { head_name, head_type } });
+    if (payload.depends_on_pay_id !== undefined) payload.depends_on_pay_id = payload.depends_on_pay_id ? parseInt(payload.depends_on_pay_id) : null;
+    if (payload.display_order !== undefined) payload.display_order = parseInt(payload.display_order || 0);
+    if (payload.is_active !== undefined) payload.is_active = parseBooleanFlag(payload.is_active, true);
+    const updated = await prisma.payHead.update({ where: { pay_id: id }, data: payload });
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -386,11 +700,39 @@ app.delete('/api/pay-heads/:pay_id', async (req, res) => {
 
 // Employee Master with validations and ID generation
 app.post('/api/employees', async (req, res) => {
-  const { s_cid, pan, aadhar_no, doj, payroll_start_date, calculation_method, bank_name, ifsc, account_no, mobile, emergency_contact, dob, brn_id, dept_id, desig_id, shift_id, reporting_to } = req.body;
+  const {
+    s_cid,
+    pan,
+    aadhar_no,
+    doj,
+    payroll_start_date,
+    calculation_method,
+    bank_name,
+    ifsc,
+    account_no,
+    mobile,
+    emergency_contact,
+    dob,
+    brn_id,
+    dept_id,
+    desig_id,
+    shift_id,
+    reporting_to,
+    gender,
+    pf_applicable,
+    uan,
+    esic_applicable,
+    esic_number
+  } = req.body;
   if (!s_cid || !pan || !aadhar_no || !doj || !payroll_start_date || !calculation_method || !bank_name || !ifsc || !account_no || !mobile || !emergency_contact) {
     return res.status(400).json({ error: 'Missing required fields' });
   }
   try {
+    const normalizedPan = String(pan).toUpperCase();
+    if (normalizedPan.length !== 10 || normalizedPan[3] !== 'P') {
+      return res.status(400).json({ error: 'Invalid PAN format: 4th character must be P' });
+    }
+
     const sub = await prisma.subCompany.findUnique({ where: { s_cmp_id: s_cid } });
     if (!sub) return res.status(400).json({ error: 'Referenced SubCompany does not exist' });
     // Validate date logic
@@ -404,8 +746,13 @@ app.post('/api/employees', async (req, res) => {
     const emp_id = await generateEmployeeId(s_cid);
     const emp = await prisma.employee.create({ data: {
       emp_id,
-      pan,
+      pan: normalizedPan,
       aadhar_no,
+      gender: gender || null,
+      pf_applicable: parseBooleanFlag(pf_applicable, false),
+      uan: uan || null,
+      esic_applicable: parseBooleanFlag(esic_applicable, false),
+      esic_number: esic_number || null,
       subCompany: {
         connect: { s_cmp_id: s_cid }
       },
@@ -431,8 +778,16 @@ app.post('/api/employees', async (req, res) => {
 });
 
 app.get('/api/employees', async (req, res) => {
-  const emps = await prisma.employee.findMany({ include: { subCompany: true } });
-  res.json(emps);
+  try {
+    const where = buildEmployeeWhereFromFilters(req.query);
+    const emps = await prisma.employee.findMany({
+      where,
+      include: { subCompany: true, branch: true, department: true, designation: true }
+    });
+    res.json(emps);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.get('/api/employees/:emp_id', async (req, res) => {
@@ -444,8 +799,15 @@ app.get('/api/employees/:emp_id', async (req, res) => {
 
 app.put('/api/employees/:emp_id', async (req, res) => {
   const id = req.params.emp_id;
-  const updateData = req.body;
+  const updateData = { ...req.body };
   try {
+    if (updateData.pan) {
+      const normalizedPan = String(updateData.pan).toUpperCase();
+      if (normalizedPan.length !== 10 || normalizedPan[3] !== 'P') {
+        return res.status(400).json({ error: 'Invalid PAN format: 4th character must be P' });
+      }
+      updateData.pan = normalizedPan;
+    }
     const updated = await prisma.employee.update({ where: { emp_id: id }, data: updateData });
     res.json(updated);
   } catch (err) {
@@ -466,12 +828,14 @@ app.delete('/api/employees/:emp_id', async (req, res) => {
 // Attendance APIs
 app.post('/api/attendance', async (req, res) => {
   try {
-    const { emp_id, date, status, hours_worked, remarks } = req.body;
+    const { emp_id, date, status, hours_worked, remarks, leave_type_id } = req.body;
+    const resolvedStatus = status || await getAttendanceDefaultStatus();
     const attendance = await prisma.attendance.create({
       data: {
         emp_id,
         date: new Date(date),
-        status,
+        status: resolvedStatus,
+        leave_type_id: leave_type_id ? parseInt(leave_type_id) : null,
         hours_worked: hours_worked ? parseFloat(hours_worked) : null,
         remarks
       },
@@ -485,10 +849,17 @@ app.post('/api/attendance', async (req, res) => {
 
 app.get('/api/attendance', async (req, res) => {
   try {
-    const { emp_id, month, year } = req.query;
+    const { emp_id, month, year, s_cid, brn_id, g_cid } = req.query;
     let where = {};
     
     if (emp_id) where.emp_id = emp_id;
+    if (s_cid || brn_id || g_cid) {
+      where.employee = {
+        ...(s_cid ? { s_cid } : {}),
+        ...(brn_id ? { brn_id: parseInt(brn_id) } : {}),
+        ...(g_cid ? { subCompany: { is: { g_cid } } } : {})
+      };
+    }
     if (month && year) {
       const startDate = new Date(year, month - 1, 1);
       const endDate = new Date(year, month, 0);
@@ -523,11 +894,12 @@ app.get('/api/attendance/:attendance_id', async (req, res) => {
 app.put('/api/attendance/:attendance_id', async (req, res) => {
   try {
     const id = parseInt(req.params.attendance_id);
-    const { status, hours_worked, approved_by, remarks } = req.body;
+    const { status, hours_worked, approved_by, remarks, leave_type_id } = req.body;
     const updated = await prisma.attendance.update({
       where: { attendance_id: id },
       data: {
         status,
+        leave_type_id: leave_type_id ? parseInt(leave_type_id) : null,
         hours_worked: hours_worked ? parseFloat(hours_worked) : null,
         approved_by,
         approved_at: approved_by ? new Date() : null,
@@ -584,6 +956,327 @@ app.get('/api/salary-structure/:emp_id', async (req, res) => {
   }
 });
 
+// Leave Types
+app.post('/api/leave-types', async (req, res) => {
+  try {
+    const { name, code, is_paid = false, yearly_limit = null, s_cid = null, is_active = true } = req.body;
+    if (!name || !code) return res.status(400).json({ error: 'name and code are required' });
+    const created = await prisma.leaveType.create({
+      data: {
+        name,
+        code: String(code).toUpperCase(),
+        is_paid: parseBooleanFlag(is_paid, false),
+        yearly_limit: yearly_limit === null || yearly_limit === '' ? null : parseInt(yearly_limit),
+        s_cid: s_cid || null,
+        is_active: parseBooleanFlag(is_active, true)
+      }
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/leave-types', async (req, res) => {
+  try {
+    const { s_cid } = req.query;
+    const where = {};
+    if (s_cid) where.OR = [{ s_cid }, { s_cid: null }];
+    const list = await prisma.leaveType.findMany({ where, orderBy: { name: 'asc' } });
+    res.json(list);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/leave-types/:leave_type_id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.leave_type_id);
+    const payload = { ...req.body };
+    if (payload.code) payload.code = String(payload.code).toUpperCase();
+    if (payload.is_paid !== undefined) payload.is_paid = parseBooleanFlag(payload.is_paid, false);
+    if (payload.is_active !== undefined) payload.is_active = parseBooleanFlag(payload.is_active, true);
+    if (payload.yearly_limit === '' || payload.yearly_limit === null) payload.yearly_limit = null;
+    if (payload.yearly_limit !== undefined && payload.yearly_limit !== null) payload.yearly_limit = parseInt(payload.yearly_limit);
+    const updated = await prisma.leaveType.update({ where: { leave_type_id: id }, data: payload });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/leave-types/:leave_type_id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.leave_type_id);
+    await prisma.leaveType.delete({ where: { leave_type_id: id } });
+    res.status(204).send();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Employee Leave Balance
+app.post('/api/employee-leaves/balance', async (req, res) => {
+  try {
+    const { emp_id, leave_type_id, year, allocated_days } = req.body;
+    if (!emp_id || !leave_type_id || !year) return res.status(400).json({ error: 'emp_id, leave_type_id and year are required' });
+    const upserted = await prisma.employeeLeaveBalance.upsert({
+      where: {
+        emp_id_leave_type_id_year: {
+          emp_id,
+          leave_type_id: parseInt(leave_type_id),
+          year: parseInt(year)
+        }
+      },
+      update: { allocated_days: parseFloat(allocated_days || 0) },
+      create: {
+        emp_id,
+        leave_type_id: parseInt(leave_type_id),
+        year: parseInt(year),
+        allocated_days: parseFloat(allocated_days || 0)
+      }
+    });
+    res.json(upserted);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/employee-leaves/balance/:emp_id', async (req, res) => {
+  try {
+    const emp_id = req.params.emp_id;
+    const year = req.query.year ? parseInt(req.query.year) : new Date().getFullYear();
+    const balances = await prisma.employeeLeaveBalance.findMany({
+      where: { emp_id, year },
+      include: { leaveType: true }
+    });
+    res.json(balances);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Leave Requests
+app.post('/api/leave-requests', async (req, res) => {
+  try {
+    const { emp_id, leave_type_id, from_date, to_date, remarks } = req.body;
+    if (!emp_id || !leave_type_id || !from_date || !to_date) {
+      return res.status(400).json({ error: 'emp_id, leave_type_id, from_date and to_date are required' });
+    }
+    const from = new Date(from_date);
+    const to = new Date(to_date);
+    const days_count = Math.max(1, Math.floor((to - from) / (24 * 60 * 60 * 1000)) + 1);
+    const created = await prisma.leaveRequest.create({
+      data: {
+        emp_id,
+        leave_type_id: parseInt(leave_type_id),
+        from_date: from,
+        to_date: to,
+        days_count,
+        status: 'Draft',
+        remarks: remarks || null
+      }
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/leave-requests', async (req, res) => {
+  try {
+    const { emp_id, status, s_cid, brn_id } = req.query;
+    const where = {
+      ...(emp_id ? { emp_id } : {}),
+      ...(status ? { status } : {}),
+      ...(s_cid || brn_id
+        ? {
+            employee: {
+              ...(s_cid ? { s_cid } : {}),
+              ...(brn_id ? { brn_id: parseInt(brn_id) } : {})
+            }
+          }
+        : {})
+    };
+    const list = await prisma.leaveRequest.findMany({ where, include: { employee: true, leaveType: true } });
+    res.json(list);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/leave-requests/:leave_request_id/approve', async (req, res) => {
+  try {
+    const id = parseInt(req.params.leave_request_id);
+    const { approved_by } = req.body;
+    const request = await prisma.leaveRequest.findUnique({ where: { leave_request_id: id }, include: { leaveType: true } });
+    if (!request) return res.status(404).json({ error: 'Leave request not found' });
+
+    const approved = await prisma.leaveRequest.update({
+      where: { leave_request_id: id },
+      data: { status: 'Approved', approved_by: approved_by || null, approved_at: new Date() }
+    });
+
+    const year = new Date(request.from_date).getFullYear();
+    const balance = await prisma.employeeLeaveBalance.upsert({
+      where: {
+        emp_id_leave_type_id_year: {
+          emp_id: request.emp_id,
+          leave_type_id: request.leave_type_id,
+          year
+        }
+      },
+      update: { used_days: { increment: request.days_count } },
+      create: {
+        emp_id: request.emp_id,
+        leave_type_id: request.leave_type_id,
+        year,
+        allocated_days: parseFloat(request.leaveType?.yearly_limit || 0),
+        used_days: request.days_count
+      }
+    });
+
+    res.json({ approved, balance });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Holidays
+app.post('/api/holidays', async (req, res) => {
+  try {
+    const { g_cid, holiday_date, holiday_name, is_paid = true } = req.body;
+    if (!g_cid || !holiday_date || !holiday_name) return res.status(400).json({ error: 'g_cid, holiday_date, holiday_name are required' });
+    const created = await prisma.holiday.create({
+      data: {
+        g_cid,
+        holiday_date: new Date(holiday_date),
+        holiday_name,
+        is_paid: parseBooleanFlag(is_paid, true)
+      }
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/holidays', async (req, res) => {
+  try {
+    const { g_cid, year } = req.query;
+    const where = {};
+    if (g_cid) where.g_cid = g_cid;
+    if (year) {
+      const start = new Date(parseInt(year), 0, 1);
+      const end = new Date(parseInt(year), 11, 31);
+      where.holiday_date = { gte: start, lte: end };
+    }
+    const list = await prisma.holiday.findMany({ where, orderBy: { holiday_date: 'asc' } });
+    res.json(list);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/holidays/:holiday_id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.holiday_id);
+    const payload = { ...req.body };
+    if (payload.holiday_date) payload.holiday_date = new Date(payload.holiday_date);
+    if (payload.is_paid !== undefined) payload.is_paid = parseBooleanFlag(payload.is_paid, true);
+    const updated = await prisma.holiday.update({ where: { holiday_id: id }, data: payload });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/holidays/:holiday_id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.holiday_id);
+    await prisma.holiday.delete({ where: { holiday_id: id } });
+    res.status(204).send();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Payroll Rule Engine
+app.post('/api/payroll-rules', async (req, res) => {
+  try {
+    const { s_cid, rule_name, expression_text, target_pay_id = null, is_active = true } = req.body;
+    if (!s_cid || !rule_name || !expression_text) {
+      return res.status(400).json({ error: 's_cid, rule_name and expression_text are required' });
+    }
+
+    const validation = validatePayrollExpression(expression_text);
+    if (!validation.valid) return res.status(400).json({ error: validation.error });
+    const blocks = mapPayrollExpressionToBlocks(expression_text);
+
+    const created = await prisma.payrollRule.create({
+      data: {
+        s_cid,
+        rule_name,
+        expression_text,
+        parsed_blocks: JSON.stringify(blocks),
+        target_pay_id: target_pay_id ? parseInt(target_pay_id) : null,
+        is_active: parseBooleanFlag(is_active, true)
+      }
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/payroll-rules', async (req, res) => {
+  try {
+    const { s_cid, is_active } = req.query;
+    const where = {
+      ...(s_cid ? { s_cid } : {}),
+      ...(is_active !== undefined ? { is_active: parseBooleanFlag(is_active, true) } : {})
+    };
+    const list = await prisma.payrollRule.findMany({ where, include: { targetPayHead: true }, orderBy: { createdAt: 'desc' } });
+    res.json(list);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/payroll-rules/:payroll_rule_id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.payroll_rule_id);
+    const payload = { ...req.body };
+
+    if (payload.expression_text !== undefined) {
+      const validation = validatePayrollExpression(payload.expression_text);
+      if (!validation.valid) return res.status(400).json({ error: validation.error });
+      payload.parsed_blocks = JSON.stringify(mapPayrollExpressionToBlocks(payload.expression_text));
+    }
+    if (payload.target_pay_id !== undefined) {
+      payload.target_pay_id = payload.target_pay_id ? parseInt(payload.target_pay_id) : null;
+    }
+    if (payload.is_active !== undefined) {
+      payload.is_active = parseBooleanFlag(payload.is_active, true);
+    }
+
+    const updated = await prisma.payrollRule.update({ where: { payroll_rule_id: id }, data: payload });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/payroll-rules/:payroll_rule_id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.payroll_rule_id);
+    await prisma.payrollRule.delete({ where: { payroll_rule_id: id } });
+    res.status(204).send();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Payroll Calculation and APIs
 async function calculatePayroll(emp_id, month, year) {
   // Get employee details
@@ -613,17 +1306,19 @@ async function calculatePayroll(emp_id, month, year) {
     where: {
       emp_id,
       date: { gte: startDate, lte: endDate }
-    }
+    },
+    include: { leaveType: true }
   });
 
   // Calculate attendance metrics
-  const daysPresent = attendance.filter(a => a.status === 'Present').length;
-  const paidLeaves = attendance.filter(a => a.status === 'PaidLeave').length;
+  const daysPresent = attendance.filter(a => a.status === 'Present' || a.status === 'WFH').length;
+  const paidLeaves = attendance.filter(a => a.status === 'PaidLeave' || (a.status === 'CustomLeave' && a.leaveType?.is_paid)).length;
   const sundays = attendance.filter(a => a.status === 'Sunday').length;
+  const paidHolidays = attendance.filter(a => a.status === 'Holiday').length;
   const daysAbsent = daysInMonth - daysPresent - paidLeaves - sundays;
 
   // Calculate working days for payment (Present + PaidLeave + Sundays)
-  const payableDays = daysPresent + paidLeaves + sundays;
+  const payableDays = daysPresent + paidLeaves + sundays + paidHolidays;
 
   // Calculate earnings
   let basic_earned = 0;
@@ -706,12 +1401,16 @@ async function calculatePayroll(emp_id, month, year) {
 app.post('/api/payroll/calculate', async (req, res) => {
   try {
     const { emp_id, month, year } = req.body;
-    const payrollData = await calculatePayroll(emp_id, month, year);
-    
     // Check if payroll already exists
     const existing = await prisma.payroll.findUnique({
       where: { emp_id_month_year: { emp_id, month, year } }
     });
+
+    if (existing && existing.status === 'Approved') {
+      return res.status(409).json({ error: 'Payroll is approved and locked. Unapprove before recalculation.' });
+    }
+
+    const payrollData = await calculatePayroll(emp_id, month, year);
 
     if (existing) {
       // Update existing
@@ -732,12 +1431,20 @@ app.post('/api/payroll/calculate', async (req, res) => {
 
 app.get('/api/payroll', async (req, res) => {
   try {
-    const { month, year, emp_id } = req.query;
+    const { month, year, emp_id, s_cid, brn_id, g_cid, status } = req.query;
     let where = {};
     
     if (emp_id) where.emp_id = emp_id;
     if (month) where.month = parseInt(month);
     if (year) where.year = parseInt(year);
+    if (status) where.status = status;
+    if (s_cid || brn_id || g_cid) {
+      where.employee = {
+        ...(s_cid ? { s_cid } : {}),
+        ...(brn_id ? { brn_id: parseInt(brn_id) } : {}),
+        ...(g_cid ? { subCompany: { is: { g_cid } } } : {})
+      };
+    }
     
     const payroll = await prisma.payroll.findMany({
       where,
@@ -774,6 +1481,28 @@ app.put('/api/payroll/:payroll_id/approve', async (req, res) => {
         status: 'Approved',
         approved_by,
         approved_at: new Date()
+      }
+    });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/payroll/:payroll_id/unapprove', async (req, res) => {
+  try {
+    const user = getUserFromToken(req);
+    if (!ensureRole(user, [ROLES.SUPER_ADMIN, ROLES.COMPANY_ADMIN])) {
+      return res.status(403).json({ error: 'Only Super Admin or Company Admin can unapprove payroll' });
+    }
+
+    const id = parseInt(req.params.payroll_id);
+    const updated = await prisma.payroll.update({
+      where: { payroll_id: id },
+      data: {
+        status: 'Draft',
+        approved_by: null,
+        approved_at: null
       }
     });
     res.json(updated);

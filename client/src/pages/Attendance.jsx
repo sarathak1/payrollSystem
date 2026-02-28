@@ -14,15 +14,56 @@ export default function Attendance() {
   const [attendanceList, setAttendanceList] = useState([])
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1)
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
+  const [groups, setGroups] = useState([])
+  const [subCompanies, setSubCompanies] = useState([])
+  const [branches, setBranches] = useState([])
+  const [filterGroup, setFilterGroup] = useState('')
+  const [filterSubCompany, setFilterSubCompany] = useState('')
+  const [filterBranch, setFilterBranch] = useState('')
+
+  useEffect(() => {
+    const saved = JSON.parse(localStorage.getItem('screenFilters') || '{}')
+    setFilterGroup(saved.g_cid || '')
+    setFilterSubCompany(saved.s_cid || '')
+    setFilterBranch(saved.brn_id ? String(saved.brn_id) : '')
+    fetchFilterData()
+  }, [])
+
+  useEffect(() => {
+    localStorage.setItem('screenFilters', JSON.stringify({
+      g_cid: filterGroup || null,
+      s_cid: filterSubCompany || null,
+      brn_id: filterBranch ? parseInt(filterBranch) : null
+    }))
+  }, [filterGroup, filterSubCompany, filterBranch])
 
   useEffect(() => {
     fetchEmployees()
     fetchAttendance()
-  }, [selectedMonth, selectedYear])
+  }, [selectedMonth, selectedYear, filterGroup, filterSubCompany, filterBranch])
+
+  const fetchFilterData = async () => {
+    try {
+      const [groupData, subData, branchData] = await Promise.all([
+        fetch('/api/group-companies').then(r => r.json()),
+        fetch('/api/sub-companies').then(r => r.json()),
+        fetch('/api/branches').then(r => r.json())
+      ])
+      setGroups(Array.isArray(groupData) ? groupData : [])
+      setSubCompanies(Array.isArray(subData) ? subData : [])
+      setBranches(Array.isArray(branchData) ? branchData : [])
+    } catch (err) {
+      console.error('Error fetching filter data:', err)
+    }
+  }
 
   const fetchEmployees = async () => {
     try {
-      const res = await fetch('/api/employees')
+      const params = new URLSearchParams()
+      if (filterGroup) params.append('g_cid', filterGroup)
+      if (filterSubCompany) params.append('s_cid', filterSubCompany)
+      if (filterBranch) params.append('brn_id', filterBranch)
+      const res = await fetch(`/api/employees?${params.toString()}`)
       const data = await res.json()
       setEmployees(Array.isArray(data) ? data : [])
     } catch (err) {
@@ -32,7 +73,11 @@ export default function Attendance() {
 
   const fetchAttendance = async () => {
     try {
-      const res = await fetch(`/api/attendance?month=${selectedMonth}&year=${selectedYear}`)
+      const params = new URLSearchParams({ month: selectedMonth, year: selectedYear })
+      if (filterGroup) params.append('g_cid', filterGroup)
+      if (filterSubCompany) params.append('s_cid', filterSubCompany)
+      if (filterBranch) params.append('brn_id', filterBranch)
+      const res = await fetch(`/api/attendance?${params.toString()}`)
       const data = await res.json()
       setAttendanceList(Array.isArray(data) ? data : [])
     } catch (err) {
@@ -107,6 +152,31 @@ export default function Attendance() {
     <div className="page-container">
       <div className="page-header">
         <h1>Attendance Management</h1>
+      </div>
+
+      <div className="filters-row">
+        <select value={filterGroup} onChange={(e) => { setFilterGroup(e.target.value); setFilterSubCompany(''); setFilterBranch('') }}>
+          <option value="">All Group Companies</option>
+          {groups.map(g => (
+            <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
+          ))}
+        </select>
+        <select value={filterSubCompany} onChange={(e) => { setFilterSubCompany(e.target.value); setFilterBranch('') }}>
+          <option value="">All Sub Companies</option>
+          {subCompanies
+            .filter(sc => !filterGroup || sc.g_cid === filterGroup)
+            .map(sc => (
+              <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
+            ))}
+        </select>
+        <select value={filterBranch} onChange={(e) => setFilterBranch(e.target.value)}>
+          <option value="">All Branches</option>
+          {branches
+            .filter(b => !filterSubCompany || b.s_cid === filterSubCompany)
+            .map(b => (
+              <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
+            ))}
+        </select>
       </div>
 
       <div className="attendance-content">

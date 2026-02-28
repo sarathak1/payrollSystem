@@ -24,15 +24,36 @@ export default function Employees() {
   const [payHeads, setPayHeads] = useState([])
   const [salaryData, setSalaryData] = useState([])
   const [showSalaryEditModal, setShowSalaryEditModal] = useState(false)
+  const [groups, setGroups] = useState([])
+  const [filterGroup, setFilterGroup] = useState('')
+  const [filterSubCompany, setFilterSubCompany] = useState('')
+  const [filterBranch, setFilterBranch] = useState('')
 
   useEffect(() => {
+    const saved = JSON.parse(localStorage.getItem('screenFilters') || '{}')
+    setFilterGroup(saved.g_cid || '')
+    setFilterSubCompany(saved.s_cid || '')
+    setFilterBranch(saved.brn_id ? String(saved.brn_id) : '')
     fetchEmployees()
     fetchMasterData()
   }, [])
 
+  useEffect(() => {
+    fetchEmployees()
+  }, [filterGroup, filterSubCompany, filterBranch])
+
+  useEffect(() => {
+    localStorage.setItem('screenFilters', JSON.stringify({
+      g_cid: filterGroup || null,
+      s_cid: filterSubCompany || null,
+      brn_id: filterBranch ? parseInt(filterBranch) : null
+    }))
+  }, [filterGroup, filterSubCompany, filterBranch])
+
   const fetchMasterData = async () => {
     try {
-      const [subs, brns, depts, desigs, shfts, pheads] = await Promise.all([
+      const [groupData, subs, brns, depts, desigs, shfts, pheads] = await Promise.all([
+        fetch('/api/group-companies').then(r => r.json()),
         fetch('/api/sub-companies').then(r => r.json()),
         fetch('/api/branches').then(r => r.json()),
         fetch('/api/departments').then(r => r.json()),
@@ -40,6 +61,7 @@ export default function Employees() {
         fetch('/api/shift-timings').then(r => r.json()),
         fetch('/api/pay-heads').then(r => r.json())
       ])
+      setGroups(Array.isArray(groupData) ? groupData : [])
       setSubCompanies(Array.isArray(subs) ? subs : [])
       setBranches(Array.isArray(brns) ? brns : [])
       setDepartments(Array.isArray(depts) ? depts : [])
@@ -53,7 +75,11 @@ export default function Employees() {
 
   const fetchEmployees = async () => {
     try {
-      const res = await fetch('/api/employees')
+      const params = new URLSearchParams()
+      if (filterGroup) params.append('g_cid', filterGroup)
+      if (filterSubCompany) params.append('s_cid', filterSubCompany)
+      if (filterBranch) params.append('brn_id', filterBranch)
+      const res = await fetch(`/api/employees?${params.toString()}`)
       const data = await res.json()
       setEmployees(Array.isArray(data) ? data : [])
     } catch (err) {
@@ -227,6 +253,31 @@ export default function Employees() {
           <Plus size={18} />
           Add Employee
         </button>
+      </div>
+
+      <div className="filters-row">
+        <select value={filterGroup} onChange={(e) => { setFilterGroup(e.target.value); setFilterSubCompany(''); setFilterBranch('') }}>
+          <option value="">All Group Companies</option>
+          {groups.map(g => (
+            <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
+          ))}
+        </select>
+        <select value={filterSubCompany} onChange={(e) => { setFilterSubCompany(e.target.value); setFilterBranch('') }}>
+          <option value="">All Sub Companies</option>
+          {subCompanies
+            .filter(sc => !filterGroup || sc.g_cid === filterGroup)
+            .map(sc => (
+              <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
+            ))}
+        </select>
+        <select value={filterBranch} onChange={(e) => setFilterBranch(e.target.value)}>
+          <option value="">All Branches</option>
+          {branches
+            .filter(b => !filterSubCompany || b.s_cid === filterSubCompany)
+            .map(b => (
+              <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
+            ))}
+        </select>
       </div>
 
       <div className="table-container">
