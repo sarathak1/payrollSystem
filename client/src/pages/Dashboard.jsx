@@ -64,7 +64,17 @@ export default function Dashboard() {
               <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
             ))}
         </select>
-        <select value={filterBranch} onChange={(e) => setFilterBranch(e.target.value)}>
+        <select value={filterBranch} onChange={async (e) => {
+          const val = e.target.value
+          setFilterBranch(val)
+          if (val) {
+            try {
+              const ctx = await fetch(`/api/filter-context?brn_id=${val}`).then(r => r.json())
+              if (ctx.s_cid) setFilterSubCompany(ctx.s_cid)
+              if (ctx.g_cid) setFilterGroup(ctx.g_cid)
+            } catch {}
+          }
+        }}>
           <option value="">All Branches</option>
           {branches
             .filter(b => !filterSubCompany || b.s_cid === filterSubCompany)

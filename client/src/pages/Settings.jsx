@@ -1601,12 +1601,71 @@ export default function Settings() {
                   <option key={p.pay_id} value={p.pay_id}>{p.head_name}</option>
                 ))}
               </select>
-              <input 
-                placeholder="Expression (e.g. BASIC * 0.1)"
-                value={ruleExpression}
-                onChange={e => setRuleExpression(e.target.value)}
-                required
-              />
+              <div className="rule-builder" style={{width:'100%',background:'var(--gray-50)',border:'1px solid var(--gray-200)',borderRadius:'8px',padding:'12px',marginTop:'4px'}}>
+                <div style={{marginBottom:'8px',fontWeight:500,fontSize:'0.85rem',color:'var(--gray-600)'}}>Expression Builder</div>
+
+                <div style={{marginBottom:'8px'}}>
+                  <div style={{fontSize:'0.78rem',color:'var(--gray-500)',marginBottom:'4px'}}>System Variables</div>
+                  <div style={{display:'flex',flexWrap:'wrap',gap:'4px'}}>
+                    {['BASIC','HRA','DA','DAYS_PRESENT','TOTAL_DAYS','ABSENT_DAYS','PROFESSIONAL_TAX'].map(v => (
+                      <button key={v} type="button"
+                        onClick={() => setRuleExpression(prev => (prev ? prev + ' ' : '') + v)}
+                        style={{padding:'2px 8px',borderRadius:'12px',border:'1px solid var(--primary)',background:'var(--primary-light,#eff6ff)',color:'var(--primary)',fontSize:'0.78rem',cursor:'pointer'}}>
+                        {v}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {payHeadList.length > 0 && (
+                  <div style={{marginBottom:'8px'}}>
+                    <div style={{fontSize:'0.78rem',color:'var(--gray-500)',marginBottom:'4px'}}>Pay Heads</div>
+                    <div style={{display:'flex',flexWrap:'wrap',gap:'4px'}}>
+                      {payHeadList.map(p => (
+                        <button key={p.pay_id} type="button"
+                          onClick={() => setRuleExpression(prev => (prev ? prev + ' ' : '') + p.head_name)}
+                          style={{padding:'2px 8px',borderRadius:'12px',border:'1px solid var(--success,#10b981)',background:'#f0fdf4',color:'#065f46',fontSize:'0.78rem',cursor:'pointer'}}>
+                          {p.head_name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div style={{marginBottom:'8px'}}>
+                  <div style={{fontSize:'0.78rem',color:'var(--gray-500)',marginBottom:'4px'}}>Operators</div>
+                  <div style={{display:'flex',gap:'4px',flexWrap:'wrap'}}>
+                    {['+','-','*','/','(',')','0.01','0.12','100'].map(op => (
+                      <button key={op} type="button"
+                        onClick={() => setRuleExpression(prev => (prev ? prev + ' ' : '') + op)}
+                        style={{padding:'2px 10px',borderRadius:'6px',border:'1px solid var(--gray-300)',background:'#fff',fontSize:'0.85rem',cursor:'pointer',fontFamily:'monospace'}}>
+                        {op}
+                      </button>
+                    ))}
+                    <button type="button"
+                      onClick={() => setRuleExpression(prev => prev.trimEnd().replace(/\S+$/, '').trimEnd())}
+                      style={{padding:'2px 10px',borderRadius:'6px',border:'1px solid #fca5a5',background:'#fef2f2',color:'#991b1b',fontSize:'0.78rem',cursor:'pointer'}}>
+                      ⌫
+                    </button>
+                    <button type="button"
+                      onClick={() => setRuleExpression('')}
+                      style={{padding:'2px 10px',borderRadius:'6px',border:'1px solid #fca5a5',background:'#fef2f2',color:'#991b1b',fontSize:'0.78rem',cursor:'pointer'}}>
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{fontSize:'0.78rem',color:'var(--gray-500)',marginBottom:'4px'}}>Expression Preview</div>
+                  <input
+                    value={ruleExpression}
+                    onChange={e => setRuleExpression(e.target.value)}
+                    placeholder="e.g. BASIC * 0.12"
+                    required
+                    style={{width:'100%',fontFamily:'monospace',fontSize:'0.9rem'}}
+                  />
+                </div>
+              </div>
               <label className="checkbox-inline">
                 <input 
                   type="checkbox"

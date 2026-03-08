@@ -59,15 +59,32 @@ async function getAttendanceDefaultStatus() {
   return setting?.setting_value || 'Absent';
 }
 
+function evaluateExpression(expressionText, vars = {}) {
+  try {
+    let expr = String(expressionText || '').trim();
+    // Replace variable names longest-first to avoid partial matches
+    const sortedKeys = Object.keys(vars).sort((a, b) => b.length - a.length);
+    sortedKeys.forEach(key => {
+      const safeKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      expr = expr.replace(new RegExp('\\b' + safeKey + '\\b', 'g'), Number(vars[key]) || 0);
+    });
+    // Safety gate: only allow digits, operators, parens, dots
+    if (/[^0-9+\-*/().\s]/.test(expr)) return 0;
+    // eslint-disable-next-line no-new-func
+    const result = Function('"use strict"; return (' + expr + ')')();
+    return typeof result === 'number' && isFinite(result) ? Math.round(result * 100) / 100 : 0;
+  } catch {
+    return 0;
+  }
+}
+
 function buildEmployeeWhereFromFilters(query = {}) {
   const where = {};
   if (query.emp_id) where.emp_id = query.emp_id;
   if (query.s_cid) where.s_cid = query.s_cid;
   if (query.brn_id) where.brn_id = parseInt(query.brn_id);
   if (query.g_cid) {
-    where.subCompany = {
-      is: { g_cid: query.g_cid }
-    };
+    where.subCompany = { g_cid: query.g_cid };
   }
   return where;
 }
@@ -843,6 +860,9 @@ app.post('/api/attendance', async (req, res) => {
     });
     res.status(201).json(attendance);
   } catch (err) {
+    if (err.code === 'P2002') {
+      return res.status(409).json({ error: 'Attendance already marked for this employee on this date' })
+    }
     res.status(500).json({ error: err.message });
   }
 });
@@ -857,7 +877,7 @@ app.get('/api/attendance', async (req, res) => {
       where.employee = {
         ...(s_cid ? { s_cid } : {}),
         ...(brn_id ? { brn_id: parseInt(brn_id) } : {}),
-        ...(g_cid ? { subCompany: { is: { g_cid } } } : {})
+        ...(g_cid ? { subCompany: { g_cid } } : {})
       };
     }
     if (month && year) {
@@ -1372,8 +1392,47 @@ async function calculatePayroll(emp_id, month, year) {
     }
   });
 
-  const total_deductions = pf_deduction + esic_deduction + pt_deduction + other_deductions;
-  const net_payable = gross_earnings - total_deductions;
+  // Build variable context for rule evaluation
+  const ruleVars = {
+    BASIC: basic_earned,
+    HRA: hra_earned,
+    DA: 0,
+    DAYS_PRESENT: daysPresent,
+    TOTAL_DAYS: daysInMonth,
+    ABSENT_DAYS: daysAbsent,
+    GROSS_EARNINGS: gross_earnings,
+    PROFESSIONAL_TAX: pt_deduction
+  };
+  salaryStructure.forEach(item => {
+    const key = item.pay_head_name.toUpperCase().replace(/\s+/g, '_');
+    ruleVars[key] = parseFloat(item.amount) || 0;
+  });
+
+  // Fetch and evaluate active payroll rules for this sub-company
+  const activeRules = await prisma.payrollRule.findMany({
+    where: { s_cid: employee.s_cid, is_active: true },
+    include: { targetPayHead: true }
+  });
+
+  let rule_earnings = 0;
+  let rule_deductions = 0;
+  const _rules_breakdown = activeRules.map(rule => {
+    const amount = evaluateExpression(rule.expression_text, ruleVars);
+    const headType = rule.targetPayHead?.head_type || 'Earning';
+    if (headType === 'Deduction') rule_deductions += amount;
+    else rule_earnings += amount;
+    return {
+      rule_name: rule.rule_name,
+      target_head: rule.targetPayHead?.head_name || null,
+      expression: rule.expression_text,
+      amount,
+      type: headType
+    };
+  });
+
+  const total_deductions = pf_deduction + esic_deduction + pt_deduction + other_deductions + rule_deductions;
+  const final_gross = gross_earnings + rule_earnings;
+  const net_payable = final_gross - total_deductions;
 
   return {
     emp_id,
@@ -1386,15 +1445,17 @@ async function calculatePayroll(emp_id, month, year) {
     sundays,
     basic_earned,
     hra_earned,
-    other_earnings,
-    gross_earnings,
+    other_earnings: other_earnings + rule_earnings,
+    gross_earnings: final_gross,
     pf_deduction,
     esic_deduction,
     pt_deduction,
-    other_deductions,
+    other_deductions: other_deductions + rule_deductions,
     total_deductions,
     net_payable,
-    status: 'Draft'
+    status: 'Draft',
+    // Not stored in DB — stripped before insert/update:
+    _rules_breakdown
   };
 }
 
@@ -1411,18 +1472,19 @@ app.post('/api/payroll/calculate', async (req, res) => {
     }
 
     const payrollData = await calculatePayroll(emp_id, month, year);
+    const { _rules_breakdown, ...dbPayrollData } = payrollData;
 
     if (existing) {
       // Update existing
       const updated = await prisma.payroll.update({
         where: { payroll_id: existing.payroll_id },
-        data: payrollData
+        data: dbPayrollData
       });
-      res.json(updated);
+      res.json({ ...updated, rules_breakdown: _rules_breakdown });
     } else {
       // Create new
-      const payroll = await prisma.payroll.create({ data: payrollData });
-      res.status(201).json(payroll);
+      const payroll = await prisma.payroll.create({ data: dbPayrollData });
+      res.status(201).json({ ...payroll, rules_breakdown: _rules_breakdown });
     }
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1442,7 +1504,7 @@ app.get('/api/payroll', async (req, res) => {
       where.employee = {
         ...(s_cid ? { s_cid } : {}),
         ...(brn_id ? { brn_id: parseInt(brn_id) } : {}),
-        ...(g_cid ? { subCompany: { is: { g_cid } } } : {})
+        ...(g_cid ? { subCompany: { g_cid } } : {})
       };
     }
     

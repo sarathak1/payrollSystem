@@ -21,11 +21,8 @@ export default function SetupWizard() {
     navigate('/')
   }
 
-  const handleStepClick = (stepPath, idx) => {
-    // Only allow navigation to completed steps or current step
-    if (idx <= currentStep) {
-      navigate(stepPath)
-    }
+  const handleStepClick = (stepPath) => {
+    navigate(stepPath)
   }
 
   return (
@@ -39,9 +36,9 @@ export default function SetupWizard() {
         {steps.map((step, idx) => (
           <div 
             key={step.path} 
-            className={`progress-step ${idx <= currentStep ? 'active' : ''} ${idx < currentStep ? 'completed' : ''} ${idx <= currentStep ? 'clickable' : ''}`}
-            onClick={() => handleStepClick(step.path, idx)}
-            style={{ cursor: idx <= currentStep ? 'pointer' : 'default' }}
+            className={`progress-step ${idx <= currentStep ? 'active' : ''} ${idx < currentStep ? 'completed' : ''} clickable`}
+            onClick={() => handleStepClick(step.path)}
+            style={{ cursor: 'pointer' }}
           >
             <div className="step-number">{step.number}</div>
             <div className="step-label">{step.label}</div>

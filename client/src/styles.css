@@ -1570,6 +1570,17 @@ tbody td {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.employee-item:hover {
+  border-color: var(--primary);
+}
+
+.employee-item.selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(79,70,229,0.15);
+  background: #eff6ff;
 }
 
 /* Salary Structure */

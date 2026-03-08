@@ -23,6 +23,7 @@ export default function Employees() {
   const [shifts, setShifts] = useState([])
   const [payHeads, setPayHeads] = useState([])
   const [salaryData, setSalaryData] = useState([])
+  const [payrollRules, setPayrollRules] = useState([])
   const [showSalaryEditModal, setShowSalaryEditModal] = useState(false)
   const [groups, setGroups] = useState([])
   const [filterGroup, setFilterGroup] = useState('')
@@ -116,7 +117,17 @@ export default function Employees() {
       })
       
       setSalaryData(initialSalaryData)
-      setSelectedEmployee(employees.find(e => e.emp_id === empId))
+      const emp = employees.find(e => e.emp_id === empId)
+      setSelectedEmployee(emp)
+      // Fetch payroll rules for this employee's sub company
+      if (emp?.s_cid) {
+        fetch(`/api/payroll-rules?s_cid=${emp.s_cid}`)
+          .then(r => r.json())
+          .then(data => setPayrollRules(Array.isArray(data) ? data.filter(r => r.is_active) : []))
+          .catch(() => setPayrollRules([]))
+      } else {
+        setPayrollRules([])
+      }
       setShowSalaryEditModal(true)
     } catch (err) {
       console.error('Error fetching salary structure:', err)
@@ -561,6 +572,30 @@ export default function Employees() {
                 </table>
               </div>
             </div>
+
+            {payrollRules.length > 0 && (
+              <div style={{marginTop:'16px',padding:'12px',background:'#f8fafc',borderRadius:'8px',border:'1px solid #e2e8f0'}}>
+                <div style={{fontWeight:600,marginBottom:'8px',fontSize:'0.9rem'}}>Applicable Payroll Rules</div>
+                <table style={{width:'100%',fontSize:'0.85rem',borderCollapse:'collapse'}}>
+                  <thead>
+                    <tr style={{background:'#f1f5f9'}}>
+                      <th style={{padding:'4px 8px',textAlign:'left'}}>Rule</th>
+                      <th style={{padding:'4px 8px',textAlign:'left'}}>Expression</th>
+                      <th style={{padding:'4px 8px',textAlign:'left'}}>Applies To</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {payrollRules.map(r => (
+                      <tr key={r.payroll_rule_id}>
+                        <td style={{padding:'4px 8px'}}>{r.rule_name}</td>
+                        <td style={{padding:'4px 8px',fontFamily:'monospace'}}>{r.expression_text}</td>
+                        <td style={{padding:'4px 8px'}}>{r.targetPayHead?.head_name || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             <div className="modal-footer">
               <button onClick={() => setShowSalaryEditModal(false)} className="btn btn-secondary">Cancel</button>

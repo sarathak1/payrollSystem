@@ -39,10 +39,12 @@ export default function EmployeeSetup() {
   const [designations, setDesignations] = useState([])
   const [shifts, setShifts] = useState([])
   const [payHeads, setPayHeads] = useState([])
-  
+  const [editingEmpId, setEditingEmpId] = useState(null)
+
   const [showSalaryModal, setShowSalaryModal] = useState(false)
   const [currentEmployee, setCurrentEmployee] = useState(null)
   const [salaryData, setSalaryData] = useState([])
+  const [payrollRules, setPayrollRules] = useState([])
 
   useEffect(() => {
     fetchData()
@@ -71,6 +73,46 @@ export default function EmployeeSetup() {
     }
   }
 
+  const emptyForm = {
+    pan: '', aadhar_no: '', gender: '', dob: '', s_cid: '', brn_id: '',
+    doj: '', payroll_start_date: '', calculation_method: 'Monthly',
+    dept_id: '', desig_id: '', shift_id: '', bank_name: '', account_no: '',
+    ifsc: '', pf_applicable: false, uan: '', esic_applicable: false,
+    esic_number: '', mobile: '', emergency_contact: ''
+  }
+
+  const clearForm = () => {
+    setFormData(emptyForm)
+    setEditingEmpId(null)
+  }
+
+  const loadEmployee = (emp) => {
+    setEditingEmpId(emp.emp_id)
+    setFormData({
+      pan: emp.pan || '',
+      aadhar_no: emp.aadhar_no || '',
+      gender: emp.gender || '',
+      dob: emp.dob ? emp.dob.slice(0, 10) : '',
+      s_cid: emp.s_cid || '',
+      brn_id: emp.brn_id ? String(emp.brn_id) : '',
+      doj: emp.doj ? emp.doj.slice(0, 10) : '',
+      payroll_start_date: emp.payroll_start_date ? emp.payroll_start_date.slice(0, 10) : '',
+      calculation_method: emp.calculation_method || 'Monthly',
+      dept_id: emp.dept_id ? String(emp.dept_id) : '',
+      desig_id: emp.desig_id ? String(emp.desig_id) : '',
+      shift_id: emp.shift_id ? String(emp.shift_id) : '',
+      bank_name: emp.bank_name || '',
+      account_no: emp.account_number || '',
+      ifsc: emp.ifsc || '',
+      pf_applicable: !!emp.pf_applicable,
+      uan: emp.uan || '',
+      esic_applicable: !!emp.esic_applicable,
+      esic_number: emp.esic_number || '',
+      mobile: emp.mobile || '',
+      emergency_contact: emp.emergency_contact || ''
+    })
+  }
+
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
     setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }))
@@ -96,6 +138,10 @@ export default function EmployeeSetup() {
         })
         .catch(() => {})
     }
+
+    if (name === 'dept_id') {
+      setFormData(prev => ({ ...prev, dept_id: value, desig_id: '' }))
+    }
   }
 
   const handleSubmit = async (e) => {
@@ -115,14 +161,24 @@ export default function EmployeeSetup() {
       shift_id: parseInt(formData.shift_id)
     }
 
-    const res = await fetch('/api/employees', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    })
+    const res = await fetch(
+      editingEmpId ? `/api/employees/${editingEmpId}` : '/api/employees',
+      {
+        method: editingEmpId ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }
+    )
 
     if (res.ok) {
-      const newEmployee = await res.json()
+      const savedEmployee = await res.json()
+      if (editingEmpId) {
+        setEmpList(prev => prev.map(e => e.emp_id === editingEmpId ? savedEmployee : e))
+        toast.success('Employee updated successfully')
+        clearForm()
+        return
+      }
+      const newEmployee = savedEmployee
       setEmpList(prev => [...prev, newEmployee])
       
       // Initialize salary data with all pay heads
@@ -138,30 +194,16 @@ export default function EmployeeSetup() {
       setSalaryData(initialSalaryData)
       setCurrentEmployee(newEmployee)
       setShowSalaryModal(true)
+      // Fetch payroll rules for this employee's sub company
+      if (newEmployee.s_cid) {
+        fetch(`/api/payroll-rules?s_cid=${newEmployee.s_cid}`)
+          .then(r => r.json())
+          .then(data => setPayrollRules(Array.isArray(data) ? data.filter(r => r.is_active) : []))
+          .catch(() => setPayrollRules([]))
+      }
       
-      setFormData({
-        pan: '',
-        aadhar_no: '',
-        gender: '',
-        dob: '',
-        s_cid: '',
-        brn_id: '',
-        doj: '',
-        payroll_start_date: '',
-        calculation_method: 'Monthly',
-        dept_id: '',
-        desig_id: '',
-        shift_id: '',
-        bank_name: '',
-        account_no: '',
-        ifsc: '',
-        pf_applicable: false,
-        uan: '',
-        esic_applicable: false,
-        esic_number: '',
-        mobile: '',
-        emergency_contact: ''
-      })
+      
+      clearForm();
     }
   }
 
@@ -335,7 +377,7 @@ export default function EmployeeSetup() {
               <label>Designation *</label>
               <select name="desig_id" value={formData.desig_id} onChange={handleChange} required>
                 <option value="">Select Designation</option>
-                {designations.map(d => (
+                {designations.filter(d => !formData.dept_id || String(d.dept_id) === String(formData.dept_id)).map(d => (
                   <option key={d.desig_id} value={d.desig_id}>{d.desig_name}</option>
                 ))}
               </select>
@@ -430,6 +472,30 @@ export default function EmployeeSetup() {
               </div>
             </div>
 
+            {payrollRules.length > 0 && (
+              <div style={{margin:'16px 0',padding:'12px',background:'#f8fafc',borderRadius:'8px',border:'1px solid #e2e8f0'}}>
+                <div style={{fontWeight:600,marginBottom:'8px',fontSize:'0.9rem'}}>Applicable Payroll Rules (auto-applied at payroll calculation)</div>
+                <table style={{width:'100%',fontSize:'0.85rem',borderCollapse:'collapse'}}>
+                  <thead>
+                    <tr style={{background:'#f1f5f9'}}>
+                      <th style={{padding:'4px 8px',textAlign:'left'}}>Rule</th>
+                      <th style={{padding:'4px 8px',textAlign:'left'}}>Expression</th>
+                      <th style={{padding:'4px 8px',textAlign:'left'}}>Applies To</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {payrollRules.map(r => (
+                      <tr key={r.payroll_rule_id}>
+                        <td style={{padding:'4px 8px'}}>{r.rule_name}</td>
+                        <td style={{padding:'4px 8px',fontFamily:'monospace'}}>{r.expression_text}</td>
+                        <td style={{padding:'4px 8px'}}>{r.targetPayHead?.head_name || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
             <div className="modal-footer">
               <button onClick={skipSalary} className="btn btn-secondary">Skip for Now</button>
               <button onClick={handleSalarySubmit} className="btn btn-primary">Save Salary Structure</button>
@@ -464,18 +530,24 @@ export default function EmployeeSetup() {
 
           <div className="form-row">
             <div className="form-group">
-              <label>
-                <input type="checkbox" name="pf_applicable" checked={!!formData.pf_applicable} onChange={handleChange} />
-                {' '}PF Applicable
-              </label>
-              <input name="uan" value={formData.uan} onChange={handleChange} placeholder="UAN Number" disabled={!formData.pf_applicable} />
+              <label>PF Applicable</label>
+              <div className="checkbox-inline">
+                <input type="checkbox" id="pf_applicable" name="pf_applicable" checked={!!formData.pf_applicable} onChange={handleChange} />
+                <label htmlFor="pf_applicable">{formData.pf_applicable ? 'Yes' : 'No'}</label>
+              </div>
+              {formData.pf_applicable && (
+                <input name="uan" value={formData.uan} onChange={handleChange} placeholder="UAN Number" style={{marginTop:'6px'}} />
+              )}
             </div>
             <div className="form-group">
-              <label>
-                <input type="checkbox" name="esic_applicable" checked={!!formData.esic_applicable} onChange={handleChange} />
-                {' '}ESIC Applicable
-              </label>
-              <input name="esic_number" value={formData.esic_number} onChange={handleChange} placeholder="ESIC Number" disabled={!formData.esic_applicable} />
+              <label>ESIC Applicable</label>
+              <div className="checkbox-inline">
+                <input type="checkbox" id="esic_applicable" name="esic_applicable" checked={!!formData.esic_applicable} onChange={handleChange} />
+                <label htmlFor="esic_applicable">{formData.esic_applicable ? 'Yes' : 'No'}</label>
+              </div>
+              {formData.esic_applicable && (
+                <input name="esic_number" value={formData.esic_number} onChange={handleChange} placeholder="ESIC Number" style={{marginTop:'6px'}} />
+              )}
             </div>
           </div>
 
@@ -484,20 +556,32 @@ export default function EmployeeSetup() {
             <input name="emergency_contact" value={formData.emergency_contact} onChange={handleChange} />
           </div>
 
-          <button type="submit" className="btn btn-primary">Add Employee</button>
+          <div style={{display:'flex',gap:'8px',marginTop:'8px'}}>
+            <button type="submit" className="btn btn-primary">
+              {editingEmpId ? 'Update Employee' : 'Add Employee'}
+            </button>
+            {editingEmpId && (
+              <button type="button" className="btn btn-secondary" onClick={clearForm}>Clear / New Employee</button>
+            )}
+          </div>
         </form>
 
         <div className="employee-list-section">
           <h3>Added Employees ({empList.length})</h3>
           <div className="employee-list">
             {empList.map(emp => (
-              <div key={emp.emp_id} className="employee-item">
+              <div
+                key={emp.emp_id}
+                className={`employee-item${editingEmpId === emp.emp_id ? ' selected' : ''}`}
+                style={{cursor:'pointer'}}
+                onClick={() => loadEmployee(emp)}
+              >
                 <div>
                   <div><strong>ID:</strong> {emp.emp_id}</div>
                   <div><strong>PAN:</strong> {emp.pan}</div>
                   <div><strong>Aadhar:</strong> {emp.aadhar_no}</div>
                 </div>
-                <button className="btn-icon btn-icon-danger" onClick={() => deleteEmployee(emp.emp_id)}>×</button>
+                <button className="btn-icon btn-icon-danger" onClick={(e) => { e.stopPropagation(); deleteEmployee(emp.emp_id) }}>×</button>
               </div>
             ))}
           </div>

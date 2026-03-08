@@ -327,6 +327,24 @@ export default function Payroll() {
                     {formatCurrency(selectedPayroll.net_payable)}
                   </div>
                 </div>
+
+                {selectedPayroll.rules_breakdown && selectedPayroll.rules_breakdown.length > 0 && (
+                  <div className="breakdown-section" style={{gridColumn:'1 / -1'}}>
+                    <h4>Rule-based Adjustments</h4>
+                    {selectedPayroll.rules_breakdown.map((r, i) => (
+                      <div key={i} className="breakdown-item">
+                        <span>
+                          {r.rule_name}
+                          {r.target_head ? ` → ${r.target_head}` : ''}
+                          <span style={{fontSize:'0.75rem',color:'#6b7280',marginLeft:'6px'}}>({r.expression})</span>
+                        </span>
+                        <span style={{color: r.type === 'Deduction' ? '#ef4444' : '#10b981'}}>
+                          {r.type === 'Deduction' ? '-' : '+'}{formatCurrency(r.amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

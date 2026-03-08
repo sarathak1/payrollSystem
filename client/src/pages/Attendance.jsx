@@ -21,12 +21,15 @@ export default function Attendance() {
   const [filterSubCompany, setFilterSubCompany] = useState('')
   const [filterBranch, setFilterBranch] = useState('')
 
+  const [leaveTypes, setLeaveTypes] = useState([])
+
   useEffect(() => {
     const saved = JSON.parse(localStorage.getItem('screenFilters') || '{}')
     setFilterGroup(saved.g_cid || '')
     setFilterSubCompany(saved.s_cid || '')
     setFilterBranch(saved.brn_id ? String(saved.brn_id) : '')
     fetchFilterData()
+    fetch('/api/leave-types').then(r => r.json()).then(data => setLeaveTypes(Array.isArray(data) ? data : [])).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -94,7 +97,8 @@ export default function Attendance() {
         body: JSON.stringify({
           emp_id: selectedEmp,
           date,
-          status,
+          status: status.startsWith('Leave-') ? 'PaidLeave' : status,
+          leave_type_id: status.startsWith('Leave-') ? parseInt(status.replace('Leave-', '')) : null,
           hours_worked: hoursWorked ? parseFloat(hoursWorked) : null,
           remarks
         })
@@ -110,7 +114,11 @@ export default function Attendance() {
         toast.success('Attendance marked successfully')
       } else {
         const error = await res.json()
-        toast.error(`Error: ${error.error}`)
+        if (res.status === 409) {
+          toast.error('Attendance already marked for this employee on this date')
+        } else {
+          toast.error(error.error || 'Failed to mark attendance')
+        }
       }
     } catch (err) {
       toast.error(`Error marking attendance: ${err.message}`)
@@ -122,10 +130,7 @@ export default function Attendance() {
       const res = await fetch(`/api/attendance/${attendance_id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          approved_by: 'ADMIN',
-          status: 'Present'
-        })
+        body: JSON.stringify({ approved_by: 'ADMIN' })
       })
       
       if (res.ok) {
@@ -214,6 +219,9 @@ export default function Attendance() {
                 <option value="PaidLeave">Paid Leave</option>
                 <option value="Sunday">Sunday</option>
                 <option value="Holiday">Holiday</option>
+                {leaveTypes.map(lt => (
+                  <option key={lt.leave_type_id} value={`Leave-${lt.leave_type_id}`}>Leave - {lt.name}</option>
+                ))}
               </select>
             </div>
 
@@ -275,7 +283,9 @@ export default function Attendance() {
                 </tr>
               </thead>
               <tbody>
-                {attendanceList.map(att => (
+                {attendanceList.length === 0 ? (
+                  <tr><td colSpan="6" style={{textAlign:'center',padding:'2rem',color:'#6b7280'}}>No attendance records for this period</td></tr>
+                ) : attendanceList.map(att => (
                   <tr key={att.attendance_id}>
                     <td>{att.emp_id}</td>
                     <td>{new Date(att.date).toLocaleDateString()}</td>
@@ -303,9 +313,6 @@ export default function Attendance() {
                 ))}
               </tbody>
             </table>
-            {attendanceList.length === 0 && (
-              <div className="no-records">No attendance records found</div>
-            )}
           </div>
         </div>
       </div>
