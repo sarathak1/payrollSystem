@@ -82,6 +82,16 @@ export default function Settings() {
   const [editingRule, setEditingRule] = useState(null)
   const [ruleActive, setRuleActive] = useState(true)
 
+  // Payroll Method Template State
+  const [methodList, setMethodList] = useState([])
+  const [methodSubCid, setMethodSubCid] = useState('')
+  const [methodName, setMethodName] = useState('')
+  const [methodDescription, setMethodDescription] = useState('')
+  const [methodBase, setMethodBase] = useState('Monthly')
+  const [methodVersion, setMethodVersion] = useState('1')
+  const [methodTemplate, setMethodTemplate] = useState(true)
+  const [editingMethod, setEditingMethod] = useState(null)
+
   // Attendance Default Setting
   const [attendanceDefault, setAttendanceDefault] = useState('Present')
 
@@ -104,7 +114,7 @@ export default function Settings() {
 
   const fetchData = async () => {
     try {
-      const [groups, subs, depts, desigs, shifts, payHeads, branches, leaveTypes, holidays, rules, roles, users, settings] = await Promise.all([
+      const [groups, subs, depts, desigs, shifts, payHeads, branches, leaveTypes, holidays, rules, roles, users, settings, methods] = await Promise.all([
         fetch('/api/group-companies').then(r => r.json()),
         fetch('/api/sub-companies').then(r => r.json()),
         fetch('/api/departments').then(r => r.json()),
@@ -117,7 +127,8 @@ export default function Settings() {
         fetch('/api/payroll-rules').then(r => r.json()),
         fetch('/api/roles').then(r => r.json()),
         fetch('/api/users').then(r => r.json()),
-        fetch('/api/settings').then(r => r.json())
+        fetch('/api/settings').then(r => r.json()),
+        fetch('/api/payroll-methods/all').then(r => r.json())
       ])
       setGroupList(Array.isArray(groups) ? groups : [])
       setSubCompanyList(Array.isArray(subs) ? subs : [])
@@ -132,6 +143,7 @@ export default function Settings() {
       setRuleList(Array.isArray(rules) ? rules : [])
       setRoleList(Array.isArray(roles) ? roles : [])
       setUserList(Array.isArray(users) ? users : [])
+      setMethodList(Array.isArray(methods) ? methods : [])
       const settingList = Array.isArray(settings) ? settings : []
       const attendanceSetting = settingList.find(s => s.setting_key === 'attendance_default_status')
       if (attendanceSetting?.setting_value) setAttendanceDefault(attendanceSetting.setting_value)
@@ -898,6 +910,91 @@ export default function Settings() {
     resetPayrollRuleForm()
   }
 
+  const resetMethodForm = () => {
+    setMethodSubCid('')
+    setMethodName('')
+    setMethodDescription('')
+    setMethodBase('Monthly')
+    setMethodVersion('1')
+    setMethodTemplate(true)
+    setEditingMethod(null)
+  }
+
+  const addPayrollMethod = async (e) => {
+    e.preventDefault()
+    const res = await fetch('/api/payroll-methods', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        s_cid: methodSubCid,
+        method_name: methodName,
+        description: methodDescription,
+        calculation_base: methodBase,
+        version: methodVersion,
+        is_template: methodTemplate
+      })
+    })
+    if (res.ok) {
+      const created = await res.json()
+      setMethodList(prev => [created, ...prev])
+      resetMethodForm()
+      toast.success('Payroll method added successfully')
+    } else {
+      toast.error('Failed to add payroll method')
+    }
+  }
+
+  const updatePayrollMethod = async (e) => {
+    e.preventDefault()
+    if (!editingMethod) return
+    const res = await fetch(`/api/payroll-methods/${editingMethod.method_id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        method_name: methodName,
+        description: methodDescription,
+        calculation_base: methodBase,
+        version: methodVersion,
+        is_template: methodTemplate,
+        is_active: true
+      })
+    })
+    if (res.ok) {
+      const updated = await res.json()
+      setMethodList(prev => prev.map(m => m.method_id === updated.method_id ? updated : m))
+      resetMethodForm()
+      toast.success('Payroll method updated successfully')
+    } else {
+      toast.error('Failed to update payroll method')
+    }
+  }
+
+  const startEditMethod = (method) => {
+    setEditingMethod(method)
+    setMethodSubCid(method.s_cid || '')
+    setMethodName(method.method_name || '')
+    setMethodDescription(method.description || '')
+    setMethodBase(method.calculation_base || 'Monthly')
+    setMethodVersion(String(method.version || 1))
+    setMethodTemplate(method.is_template !== false)
+  }
+
+  const deletePayrollMethod = (methodId) => {
+    setConfirmDelete({ type: 'method', id: methodId })
+  }
+
+  const handleConfirmDeleteMethod = async () => {
+    const methodId = confirmDelete.id
+    const res = await fetch(`/api/payroll-methods/${methodId}`, { method: 'DELETE' })
+    if (res.ok) {
+      setMethodList(prev => prev.map(m => m.method_id === methodId ? { ...m, is_active: false } : m))
+      toast.success('Payroll method deactivated')
+    } else {
+      toast.error('Failed to deactivate payroll method')
+    }
+    setConfirmDelete(null)
+  }
+
   const addUser = async (e) => {
     e.preventDefault()
     const res = await fetch('/api/users', {
@@ -998,6 +1095,7 @@ export default function Settings() {
       case 'leaveType': return handleConfirmDeleteLeaveType()
       case 'holiday': return handleConfirmDeleteHoliday()
       case 'rule': return handleConfirmDeleteRule()
+      case 'method': return handleConfirmDeleteMethod()
       default: setConfirmDelete(null)
     }
   }
@@ -1082,6 +1180,13 @@ export default function Settings() {
         >
           <Code size={18} />
           <span>Payroll Rules</span>
+        </button>
+        <button 
+          className={`tab ${activeTab === 'payrollMethods' ? 'active' : ''}`}
+          onClick={() => setActiveTab('payrollMethods')}
+        >
+          <Code size={18} />
+          <span>Payroll Methods</span>
         </button>
         <button 
           className={`tab ${activeTab === 'access' ? 'active' : ''}`}
@@ -1706,6 +1811,93 @@ export default function Settings() {
                     </div>
                   </div>
                 ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'payrollMethods' && (
+          <div className="settings-section">
+            <h2>Payroll Method Templates</h2>
+            <form onSubmit={editingMethod ? updatePayrollMethod : addPayrollMethod} className="inline-form">
+              <select value={methodSubCid} onChange={e => setMethodSubCid(e.target.value)} required>
+                <option value="">Select Sub Company</option>
+                {subCompanyList.map(sc => (
+                  <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
+                ))}
+              </select>
+              <input
+                placeholder="Method Name"
+                value={methodName}
+                onChange={e => setMethodName(e.target.value)}
+                required
+              />
+              <select value={methodBase} onChange={e => setMethodBase(e.target.value)} required>
+                <option value="Monthly">Monthly</option>
+                <option value="Daily">Daily</option>
+                <option value="Hourly">Hourly</option>
+              </select>
+              <input
+                type="number"
+                min="1"
+                placeholder="Version"
+                value={methodVersion}
+                onChange={e => setMethodVersion(e.target.value)}
+                required
+              />
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={methodTemplate}
+                  onChange={e => setMethodTemplate(e.target.checked)}
+                />
+                Reusable Template
+              </label>
+              <textarea
+                rows="2"
+                placeholder="Description"
+                value={methodDescription}
+                onChange={e => setMethodDescription(e.target.value)}
+                style={{ width: '100%' }}
+              />
+              <div className="inline-form-actions">
+                <button type="submit" className="btn btn-primary">
+                  {editingMethod ? 'Update' : 'Add'} Method
+                </button>
+                {editingMethod && (
+                  <button type="button" onClick={resetMethodForm} className="btn btn-secondary">Cancel</button>
+                )}
+              </div>
+            </form>
+
+            <div className="items-grid">
+              {methodList.length === 0 ? (
+                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: 'var(--gray-500)' }}>
+                  No payroll methods added yet
+                </div>
+              ) : (
+                methodList.map(m => {
+                  const sub = subCompanyList.find(sc => sc.s_cmp_id === m.s_cid)
+                  return (
+                    <div key={m.method_id} className="item-card">
+                      <span>
+                        {m.method_name} (v{m.version}) - {m.calculation_base}
+                        {sub ? ` - ${sub.s_company_name}` : ''}
+                        {m.is_template ? ' - Template' : ' - Custom'}
+                        {m.is_active === false ? ' (Inactive)' : ''}
+                        {m.description ? ` | ${m.description}` : ''}
+                      </span>
+                      <div className="item-actions">
+                        <button className="btn-icon" onClick={() => startEditMethod(m)} title="Edit">
+                          <Edit size={16} />
+                        </button>
+                        <button className="btn-icon btn-icon-danger" onClick={() => deletePayrollMethod(m.method_id)} title="Deactivate">
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })
               )}
             </div>
           </div>

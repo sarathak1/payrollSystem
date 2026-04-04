@@ -719,6 +719,7 @@ app.delete('/api/pay-heads/:pay_id', async (req, res) => {
 app.post('/api/employees', async (req, res) => {
   const {
     s_cid,
+    emp_id: custom_emp_id,
     pan,
     aadhar_no,
     doj,
@@ -759,8 +760,19 @@ app.post('/api/employees', async (req, res) => {
     if (emergency_contact === mobile) {
       return res.status(400).json({ error: 'Emergency contact must be different from mobile' });
     }
-    // Generate emp_id
-    const emp_id = await generateEmployeeId(s_cid);
+    // Use manual emp_id if provided, otherwise auto-generate
+    let emp_id = custom_emp_id ? String(custom_emp_id).trim() : '';
+    if (!emp_id) {
+      emp_id = await generateEmployeeId(s_cid);
+    } else {
+      if (emp_id.length > 9) {
+        return res.status(400).json({ error: 'Employee ID must be at most 9 characters' });
+      }
+      const existingEmp = await prisma.employee.findUnique({ where: { emp_id } });
+      if (existingEmp) {
+        return res.status(400).json({ error: 'Employee ID already exists' });
+      }
+    }
     const emp = await prisma.employee.create({ data: {
       emp_id,
       pan: normalizedPan,
@@ -945,7 +957,17 @@ app.delete('/api/attendance/:attendance_id', async (req, res) => {
 // Salary Structure APIs
 app.post('/api/salary-structure', async (req, res) => {
   try {
-    const { emp_id, pay_head_name, pay_head_type, amount, is_percentage, percentage, effective_from } = req.body;
+    const {
+      emp_id,
+      pay_head_name,
+      pay_head_type,
+      amount,
+      is_percentage,
+      percentage,
+      effective_from,
+      ctc,
+      ctc_effective_from
+    } = req.body;
     const structure = await prisma.salaryStructure.create({
       data: {
         emp_id,
@@ -954,7 +976,9 @@ app.post('/api/salary-structure', async (req, res) => {
         amount: parseFloat(amount),
         is_percentage: is_percentage || false,
         percentage: percentage ? parseFloat(percentage) : null,
-        effective_from: new Date(effective_from)
+        effective_from: new Date(effective_from),
+        ctc: ctc !== undefined && ctc !== null && ctc !== '' ? parseFloat(ctc) : 0,
+        ctc_effective_from: ctc_effective_from ? new Date(ctc_effective_from) : null
       }
     });
     res.status(201).json(structure);
@@ -971,6 +995,101 @@ app.get('/api/salary-structure/:emp_id', async (req, res) => {
       orderBy: { pay_head_type: 'asc' }
     });
     res.json(structure);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Payroll method templates
+app.post('/api/payroll-methods', async (req, res) => {
+  try {
+    const { s_cid, method_name, description, calculation_base, is_template, version, created_by } = req.body;
+    if (!s_cid || !method_name) return res.status(400).json({ error: 's_cid and method_name are required' });
+
+    const created = await prisma.payrollMethod.create({
+      data: {
+        s_cid,
+        method_name,
+        description: description || null,
+        calculation_base: calculation_base || 'Monthly',
+        is_template: parseBooleanFlag(is_template, true),
+        version: version ? parseInt(version) : 1,
+        created_by: created_by || null,
+        is_active: true
+      }
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/payroll-methods/:s_cid', async (req, res) => {
+  try {
+    const { s_cid } = req.params;
+    const methods = await prisma.payrollMethod.findMany({
+      where: s_cid === 'all' ? {} : { s_cid },
+      orderBy: [{ method_name: 'asc' }, { version: 'desc' }]
+    });
+    res.json(methods);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/payroll-methods/:method_id', async (req, res) => {
+  try {
+    const method_id = parseInt(req.params.method_id);
+    const { method_name, description, calculation_base, is_template, version, is_active } = req.body;
+    const updated = await prisma.payrollMethod.update({
+      where: { method_id },
+      data: {
+        ...(method_name !== undefined ? { method_name } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(calculation_base !== undefined ? { calculation_base } : {}),
+        ...(is_template !== undefined ? { is_template: parseBooleanFlag(is_template, true) } : {}),
+        ...(version !== undefined ? { version: parseInt(version) } : {}),
+        ...(is_active !== undefined ? { is_active: parseBooleanFlag(is_active, true) } : {})
+      }
+    });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/payroll-methods/:method_id', async (req, res) => {
+  try {
+    const method_id = parseInt(req.params.method_id);
+    await prisma.payrollMethod.update({
+      where: { method_id },
+      data: { is_active: false }
+    });
+    res.status(204).send();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/employee-payroll-method-link', async (req, res) => {
+  try {
+    const { emp_id, method_id, effective_from, effective_to, year_applicable, created_by } = req.body;
+    if (!emp_id || !method_id || !effective_from) {
+      return res.status(400).json({ error: 'emp_id, method_id and effective_from are required' });
+    }
+
+    const created = await prisma.employeePayrollMethodLink.create({
+      data: {
+        emp_id,
+        method_id: parseInt(method_id),
+        effective_from: new Date(effective_from),
+        effective_to: effective_to ? new Date(effective_to) : null,
+        year_applicable: year_applicable ? parseInt(year_applicable) : null,
+        created_by: created_by || null,
+        is_active: true
+      }
+    });
+    res.status(201).json(created);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

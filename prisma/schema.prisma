@@ -39,6 +39,7 @@ model SubCompany {
   payHeads       PayHead[]
   leaveTypes     LeaveType[]
   payrollRules   PayrollRule[]
+  payrollMethods PayrollMethod[]
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 }
@@ -120,6 +121,7 @@ model PayHead {
   dependents PayHead[] @relation("PayHeadDependency")
   subCompany SubCompany? @relation(fields: [s_cid], references: [s_cmp_id], onDelete: SetNull)
   targetRules PayrollRule[] @relation("RuleTargetPayHead")
+  methodPayHeads MethodPayHead[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -166,6 +168,7 @@ model Employee {
   payrollRecords    Payroll[]
   leaveBalances     EmployeeLeaveBalance[]
   leaveRequests     LeaveRequest[]
+  payrollMethodLinks EmployeePayrollMethodLink[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -203,6 +206,8 @@ model SalaryStructure {
   percentage    Decimal? @db.Decimal(5, 2)
   effective_from DateTime @db.Date
   effective_to   DateTime? @db.Date
+  ctc            Decimal  @db.Decimal(15, 2) @default(0) // Cost to Company - Annual
+  ctc_effective_from DateTime? @db.Date
 
   // Relations
   employee      Employee @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
@@ -375,6 +380,65 @@ model PayrollRule {
   targetPayHead    PayHead? @relation("RuleTargetPayHead", fields: [target_pay_id], references: [pay_id], onDelete: SetNull)
 
   @@map("payroll_rules")
+}
+
+model PayrollMethod {
+  method_id      Int      @id @default(autoincrement())
+  s_cid          String   @db.VarChar(10)
+  method_name    String   @db.VarChar(100)
+  description    String?  @db.Text
+  calculation_base String  @db.VarChar(20) // Daily, Monthly, Hourly
+  is_template    Boolean  @default(true) // True = can be reused, False = custom for individual
+  version        Int      @default(1) // Allow versioning of methods
+  is_active      Boolean  @default(true)
+  created_by     String?  @db.VarChar(9)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  subCompany     SubCompany @relation(fields: [s_cid], references: [s_cmp_id], onDelete: Cascade)
+  payHeads       MethodPayHead[]
+  employeeLinks  EmployeePayrollMethodLink[]
+
+  @@map("payroll_methods")
+}
+
+model MethodPayHead {
+  method_payhead_id Int      @id @default(autoincrement())
+  method_id        Int
+  pay_head_id      Int
+  formula_expression String? @db.Text // Formula for this specific method
+  calculation_type String  @db.VarChar(20) // Fixed, Percentage, Formula, Slab
+  default_amount   Decimal? @db.Decimal(10, 2) // Default if formula is null
+  percentage_of    String?  @db.VarChar(50) // 'CTC', 'BASIC', 'GROSS', pay_head_name
+  is_earning       Boolean  @default(true) // True = earnings, False = deduction
+  display_order    Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  payrollMethod   PayrollMethod @relation(fields: [method_id], references: [method_id], onDelete: Cascade)
+  payHead         PayHead @relation(fields: [pay_head_id], references: [pay_id], onDelete: Restrict)
+
+  @@unique([method_id, pay_head_id])
+  @@map("method_payheads")
+}
+
+model EmployeePayrollMethodLink {
+  link_id        Int      @id @default(autoincrement())
+  emp_id         String   @db.VarChar(9)
+  method_id      Int
+  effective_from DateTime @db.Date
+  effective_to   DateTime? @db.Date // NULL = ongoing
+  year_applicable Int? // NULL = all years, specific year for year-based methods
+  is_active      Boolean  @default(true)
+  created_by     String?  @db.VarChar(9)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  employee       Employee @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
+  payrollMethod  PayrollMethod @relation(fields: [method_id], references: [method_id], onDelete: Restrict)
+
+  @@unique([emp_id, method_id, year_applicable, effective_from])
+  @@map("employee_payroll_method_links")
 }
 
 model AppSetting {

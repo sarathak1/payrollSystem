@@ -6,7 +6,7 @@ import GroupCompanies from '../src/pages/GroupCompanies'
 describe('GroupCompanies UI', () => {
   it('submits data via API', async () => {
     const fetchMock = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ g_cid: 'G1', g_company_name: 'Test Co' }) }))
-    window.fetch = fetchMock as unknown as typeof fetch
+    window.fetch = fetchMock
 
     render(<GroupCompanies />)
     const cidInput = screen.getByPlaceholderText('G CID')

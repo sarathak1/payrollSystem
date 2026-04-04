@@ -3,3 +3,9 @@ node_modules
 .env
 
 /generated/prisma
+
+coverage/
+.nyc_output/
+client/test-results/
+client/playwright-report/
+*.lcov

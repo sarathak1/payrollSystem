@@ -1,36 +1,41 @@
-import React, { useState, useEffect } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useToast } from '../components/Toast'
 import ConfirmDialog from '../components/ConfirmDialog'
 
+const baseForm = {
+  emp_id: '',
+  pan: '',
+  aadhar_no: '',
+  gender: '',
+  dob: '',
+  s_cid: '',
+  brn_id: '',
+  doj: '',
+  payroll_start_date: '',
+  calculation_method: 'Monthly',
+  dept_id: '',
+  desig_id: '',
+  shift_id: '',
+  bank_name: '',
+  account_no: '',
+  ifsc: '',
+  pf_applicable: false,
+  uan: '',
+  esic_applicable: false,
+  esic_number: '',
+  mobile: '',
+  emergency_contact: ''
+}
+
 export default function EmployeeSetup() {
   const navigate = useNavigate()
   const toast = useToast()
+
+  const [formData, setFormData] = useState(baseForm)
+  const [useAutoGenerate, setUseAutoGenerate] = useState(true)
+  const [editingEmpId, setEditingEmpId] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
-  
-  const [formData, setFormData] = useState({
-    pan: '',
-    aadhar_no: '',
-    gender: '',
-    dob: '',
-    s_cid: '',
-    brn_id: '',
-    doj: '',
-    payroll_start_date: '',
-    calculation_method: 'Monthly',
-    dept_id: '',
-    desig_id: '',
-    shift_id: '',
-    bank_name: '',
-    account_no: '',
-    ifsc: '',
-    pf_applicable: false,
-    uan: '',
-    esic_applicable: false,
-    esic_number: '',
-    mobile: '',
-    emergency_contact: ''
-  })
 
   const [empList, setEmpList] = useState([])
   const [subCompanies, setSubCompanies] = useState([])
@@ -39,16 +44,29 @@ export default function EmployeeSetup() {
   const [designations, setDesignations] = useState([])
   const [shifts, setShifts] = useState([])
   const [payHeads, setPayHeads] = useState([])
-  const [editingEmpId, setEditingEmpId] = useState(null)
 
   const [showSalaryModal, setShowSalaryModal] = useState(false)
   const [currentEmployee, setCurrentEmployee] = useState(null)
   const [salaryData, setSalaryData] = useState([])
-  const [payrollRules, setPayrollRules] = useState([])
+  const [annualCtc, setAnnualCtc] = useState('')
+  const [methodOptions, setMethodOptions] = useState([])
+  const [selectedMethodId, setSelectedMethodId] = useState('')
+  const [methodYear, setMethodYear] = useState(new Date().getFullYear())
 
   useEffect(() => {
     fetchData()
   }, [])
+
+  const monthlyCtc = useMemo(() => {
+    const v = parseFloat(annualCtc || 0)
+    return Number.isFinite(v) ? (v / 12).toFixed(2) : '0.00'
+  }, [annualCtc])
+
+  const totalFixedEarnings = useMemo(() => {
+    return salaryData
+      .filter(i => i.enabled && i.pay_head_type === 'Earning' && !i.is_percentage)
+      .reduce((s, i) => s + (parseFloat(i.amount || 0) || 0), 0)
+  }, [salaryData])
 
   const fetchData = async () => {
     try {
@@ -68,27 +86,22 @@ export default function EmployeeSetup() {
       setShifts(Array.isArray(shfts) ? shfts : [])
       setPayHeads(Array.isArray(pheads) ? pheads : [])
       setEmpList(Array.isArray(emps) ? emps : [])
-    } catch (err) {
-      console.error('Error fetching data:', err)
+    } catch {
+      toast.error('Failed to load employee setup data')
     }
   }
 
-  const emptyForm = {
-    pan: '', aadhar_no: '', gender: '', dob: '', s_cid: '', brn_id: '',
-    doj: '', payroll_start_date: '', calculation_method: 'Monthly',
-    dept_id: '', desig_id: '', shift_id: '', bank_name: '', account_no: '',
-    ifsc: '', pf_applicable: false, uan: '', esic_applicable: false,
-    esic_number: '', mobile: '', emergency_contact: ''
-  }
-
   const clearForm = () => {
-    setFormData(emptyForm)
+    setFormData(baseForm)
+    setUseAutoGenerate(true)
     setEditingEmpId(null)
   }
 
   const loadEmployee = (emp) => {
     setEditingEmpId(emp.emp_id)
+    setUseAutoGenerate(true)
     setFormData({
+      emp_id: '',
       pan: emp.pan || '',
       aadhar_no: emp.aadhar_no || '',
       gender: emp.gender || '',
@@ -116,31 +129,31 @@ export default function EmployeeSetup() {
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
     setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }))
+    if (name === 'dept_id') setFormData(prev => ({ ...prev, dept_id: value, desig_id: '' }))
+  }
 
-    if (name === 's_cid') {
-      const matchingBranch = branches.find(b => b.s_cid === value)
-      setFormData(prev => ({
-        ...prev,
-        s_cid: value,
-        brn_id: matchingBranch ? String(matchingBranch.brn_id) : ''
-      }))
-    }
+  const openSalaryModal = async (employee) => {
+    const initialSalaryData = payHeads.map(ph => ({
+      pay_head_name: ph.head_name,
+      pay_head_type: ph.head_type,
+      enabled: false,
+      amount: '',
+      is_percentage: false,
+      percentage: ''
+    }))
+    setSalaryData(initialSalaryData)
+    setAnnualCtc('')
+    setSelectedMethodId('')
+    setCurrentEmployee(employee)
+    setShowSalaryModal(true)
 
-    if (name === 'brn_id' && value) {
-      fetch(`/api/filter-context?brn_id=${value}`)
-        .then(r => r.json())
-        .then(ctx => {
-          setFormData(prev => ({
-            ...prev,
-            brn_id: value,
-            s_cid: ctx.s_cid || prev.s_cid
-          }))
-        })
-        .catch(() => {})
-    }
-
-    if (name === 'dept_id') {
-      setFormData(prev => ({ ...prev, dept_id: value, desig_id: '' }))
+    if (employee?.s_cid) {
+      try {
+        const methods = await fetch(`/api/payroll-methods/${employee.s_cid}`).then(r => r.json())
+        setMethodOptions(Array.isArray(methods) ? methods : [])
+      } catch {
+        setMethodOptions([])
+      }
     }
   }
 
@@ -155,67 +168,114 @@ export default function EmployeeSetup() {
     const payload = {
       ...formData,
       pan: normalizedPan,
-      brn_id: parseInt(formData.brn_id),
-      dept_id: parseInt(formData.dept_id),
-      desig_id: parseInt(formData.desig_id),
-      shift_id: parseInt(formData.shift_id)
+      brn_id: formData.brn_id ? parseInt(formData.brn_id) : null,
+      dept_id: formData.dept_id ? parseInt(formData.dept_id) : null,
+      desig_id: formData.desig_id ? parseInt(formData.desig_id) : null,
+      shift_id: formData.shift_id ? parseInt(formData.shift_id) : null
     }
 
-    const res = await fetch(
-      editingEmpId ? `/api/employees/${editingEmpId}` : '/api/employees',
-      {
-        method: editingEmpId ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      }
-    )
+    if (useAutoGenerate || editingEmpId) delete payload.emp_id
+    if (!payload.brn_id) delete payload.brn_id
+    if (!payload.dept_id) delete payload.dept_id
+    if (!payload.desig_id) delete payload.desig_id
+    if (!payload.shift_id) delete payload.shift_id
 
-    if (res.ok) {
-      const savedEmployee = await res.json()
-      if (editingEmpId) {
-        setEmpList(prev => prev.map(e => e.emp_id === editingEmpId ? savedEmployee : e))
-        toast.success('Employee updated successfully')
-        clearForm()
-        return
-      }
-      const newEmployee = savedEmployee
-      setEmpList(prev => [...prev, newEmployee])
-      
-      // Initialize salary data with all pay heads
-      const initialSalaryData = payHeads.map(ph => ({
-        pay_head_name: ph.head_name,
-        pay_head_type: ph.head_type,
-        enabled: false,
-        amount: '',
-        is_percentage: false,
-        percentage: ''
+    const res = await fetch(editingEmpId ? `/api/employees/${editingEmpId}` : '/api/employees', {
+      method: editingEmpId ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Failed to save employee' }))
+      toast.error(err.error || 'Failed to save employee')
+      return
+    }
+
+    const saved = await res.json()
+    if (editingEmpId) {
+      setEmpList(prev => prev.map(x => (x.emp_id === editingEmpId ? saved : x)))
+      toast.success('Employee updated successfully')
+      clearForm()
+      return
+    }
+
+    setEmpList(prev => [...prev, saved])
+    clearForm()
+    toast.success('Employee added successfully')
+    await openSalaryModal(saved)
+  }
+
+  const handleSalaryChange = (index, field, value) => {
+    setSalaryData(prev => {
+      const next = [...prev]
+      next[index] = { ...next[index], [field]: value }
+      return next
+    })
+  }
+
+  const handleSalarySubmit = async () => {
+    if (!currentEmployee) return
+    if (!annualCtc || parseFloat(annualCtc) <= 0) {
+      toast.error('Annual CTC is required')
+      return
+    }
+    if (totalFixedEarnings > parseFloat(annualCtc)) {
+      toast.error('Total fixed earnings cannot be greater than annual CTC')
+      return
+    }
+
+    const enabledItems = salaryData.filter(item => item.enabled)
+    if (!enabledItems.length) {
+      toast.error('Select at least one pay head')
+      return
+    }
+
+    try {
+      await Promise.all(enabledItems.map(item => {
+        return fetch('/api/salary-structure', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            emp_id: currentEmployee.emp_id,
+            pay_head_name: item.pay_head_name,
+            pay_head_type: item.pay_head_type,
+            amount: item.is_percentage ? 0 : parseFloat(item.amount || 0),
+            is_percentage: item.is_percentage,
+            percentage: item.is_percentage ? parseFloat(item.percentage || 0) : null,
+            effective_from: currentEmployee.payroll_start_date,
+            ctc: parseFloat(annualCtc),
+            ctc_effective_from: currentEmployee.payroll_start_date
+          })
+        })
       }))
-      
-      setSalaryData(initialSalaryData)
-      setCurrentEmployee(newEmployee)
-      setShowSalaryModal(true)
-      // Fetch payroll rules for this employee's sub company
-      if (newEmployee.s_cid) {
-        fetch(`/api/payroll-rules?s_cid=${newEmployee.s_cid}`)
-          .then(r => r.json())
-          .then(data => setPayrollRules(Array.isArray(data) ? data.filter(r => r.is_active) : []))
-          .catch(() => setPayrollRules([]))
+
+      if (selectedMethodId) {
+        await fetch('/api/employee-payroll-method-link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            emp_id: currentEmployee.emp_id,
+            method_id: selectedMethodId,
+            effective_from: currentEmployee.payroll_start_date,
+            year_applicable: methodYear
+          })
+        })
       }
-      
-      
-      clearForm();
+
+      toast.success('Salary structure saved with CTC')
+      setShowSalaryModal(false)
+      setCurrentEmployee(null)
+    } catch {
+      toast.error('Failed to save salary structure')
     }
   }
 
-  const deleteEmployee = (empId) => {
-    setConfirmDelete({ empId })
-  }
-
-  const handleConfirmDeleteEmployee = async () => {
-    const empId = confirmDelete.empId
-    const res = await fetch(`/api/employees/${empId}`, { method: 'DELETE' })
+  const handleDeleteEmployee = async () => {
+    if (!confirmDelete) return
+    const res = await fetch(`/api/employees/${confirmDelete.empId}`, { method: 'DELETE' })
     if (res.ok) {
-      setEmpList(prev => prev.filter(e => e.emp_id !== empId))
+      setEmpList(prev => prev.filter(e => e.emp_id !== confirmDelete.empId))
       toast.success('Employee deleted successfully')
     } else {
       toast.error('Failed to delete employee')
@@ -223,73 +283,11 @@ export default function EmployeeSetup() {
     setConfirmDelete(null)
   }
 
-  const handleSalaryChange = (index, field, value) => {
-    setSalaryData(prev => {
-      const updated = [...prev]
-      updated[index] = { ...updated[index], [field]: value }
-      return updated
-    })
-  }
-
-  const handleSalarySubmit = async () => {
-    const enabledItems = salaryData.filter(item => item.enabled)
-    
-    if (enabledItems.length === 0) {
-      toast.error('Please select at least one pay head')
-      return
-    }
-
-    try {
-      const promises = enabledItems.map(item => {
-        const payload = {
-          emp_id: currentEmployee.emp_id,
-          pay_head_name: item.pay_head_name,
-          pay_head_type: item.pay_head_type,
-          amount: item.is_percentage ? 0 : parseFloat(item.amount),
-          is_percentage: item.is_percentage,
-          percentage: item.is_percentage ? parseFloat(item.percentage) : null,
-          effective_from: currentEmployee.payroll_start_date
-        }
-        
-        return fetch('/api/salary-structure', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        })
-      })
-
-      await Promise.all(promises)
-      setShowSalaryModal(false)
-      setCurrentEmployee(null)
-      toast.success('Salary structure saved successfully!')
-    } catch (err) {
-      console.error('Error saving salary structure:', err)
-      toast.error('Error saving salary structure')
-    }
-  }
-
-  const skipSalary = () => {
-    setShowSalaryModal(false)
-    setCurrentEmployee(null)
-  }
-
-  const handleFinish = () => {
-    if (empList.length > 0) {
-      navigate('/dashboard')
-    } else {
-      toast.error('Please add at least one employee before proceeding.')
-    }
-  }
-
-  const handleBack = () => {
-    navigate('/setup/masters')
-  }
-
   return (
     <div className="setup-page">
       <div className="setup-header">
         <h2>Employee Setup</h2>
-        <p>Create employees with their personal and bank details</p>
+        <p>Create employees and configure CTC + payroll methods</p>
       </div>
 
       <div className="employee-form-container">
@@ -307,6 +305,21 @@ export default function EmployeeSetup() {
 
           <div className="form-row">
             <div className="form-group">
+              <label>
+                Employee Code
+                <input type="checkbox" checked={useAutoGenerate} onChange={(e) => setUseAutoGenerate(e.target.checked)} style={{ marginLeft: 8 }} />
+                {useAutoGenerate ? ' Auto' : ' Manual'}
+              </label>
+              <input
+                name="emp_id"
+                value={formData.emp_id}
+                onChange={handleChange}
+                disabled={useAutoGenerate || !!editingEmpId}
+                placeholder="Manual ID (max 9 chars)"
+                maxLength={9}
+              />
+            </div>
+            <div className="form-group">
               <label>Gender *</label>
               <select name="gender" value={formData.gender} onChange={handleChange} required>
                 <option value="">Select Gender</option>
@@ -315,10 +328,6 @@ export default function EmployeeSetup() {
                 <option value="Other">Other</option>
               </select>
             </div>
-            <div className="form-group">
-              <label>Date of Birth</label>
-              <input name="dob" type="date" value={formData.dob} onChange={handleChange} />
-            </div>
           </div>
 
           <div className="form-row">
@@ -326,243 +335,48 @@ export default function EmployeeSetup() {
               <label>Sub Company *</label>
               <select name="s_cid" value={formData.s_cid} onChange={handleChange} required>
                 <option value="">Select Sub Company</option>
-                {subCompanies.map(sc => (
-                  <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
-                ))}
+                {subCompanies.map(sc => <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>)}
               </select>
             </div>
             <div className="form-group">
               <label>Branch *</label>
               <select name="brn_id" value={formData.brn_id} onChange={handleChange} required>
                 <option value="">Select Branch</option>
-                {branches.filter(b => !formData.s_cid || b.s_cid === formData.s_cid).map(b => (
-                  <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
-                ))}
+                {branches.filter(b => !formData.s_cid || b.s_cid === formData.s_cid).map(b => <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>)}
               </select>
             </div>
           </div>
 
           <div className="form-row">
-            <div className="form-group">
-              <label>Date of Joining *</label>
-              <input name="doj" type="date" value={formData.doj} onChange={handleChange} required />
-            </div>
-            <div className="form-group">
-              <label>Payroll Start Date *</label>
-              <input name="payroll_start_date" type="date" value={formData.payroll_start_date} onChange={handleChange} required />
-            </div>
+            <div className="form-group"><label>Date of Joining *</label><input name="doj" type="date" value={formData.doj} onChange={handleChange} required /></div>
+            <div className="form-group"><label>Payroll Start Date *</label><input name="payroll_start_date" type="date" value={formData.payroll_start_date} onChange={handleChange} required /></div>
           </div>
 
           <div className="form-row">
-            <div className="form-group">
-              <label>Calculation Method *</label>
-              <select name="calculation_method" value={formData.calculation_method} onChange={handleChange} required>
-                <option value="Daily">Daily</option>
-                <option value="Monthly">Monthly</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Department *</label>
-              <select name="dept_id" value={formData.dept_id} onChange={handleChange} required>
-                <option value="">Select Department</option>
-                {departments.map(d => (
-                  <option key={d.dept_id} value={d.dept_id}>{d.dept_name}</option>
-                ))}
-              </select>
-            </div>
+            <div className="form-group"><label>Department *</label><select name="dept_id" value={formData.dept_id} onChange={handleChange} required><option value="">Select Department</option>{departments.map(d => <option key={d.dept_id} value={d.dept_id}>{d.dept_name}</option>)}</select></div>
+            <div className="form-group"><label>Designation *</label><select name="desig_id" value={formData.desig_id} onChange={handleChange} required><option value="">Select Designation</option>{designations.filter(d => !formData.dept_id || String(d.dept_id) === String(formData.dept_id)).map(d => <option key={d.desig_id} value={d.desig_id}>{d.desig_name}</option>)}</select></div>
           </div>
 
           <div className="form-row">
-            <div className="form-group">
-              <label>Designation *</label>
-              <select name="desig_id" value={formData.desig_id} onChange={handleChange} required>
-                <option value="">Select Designation</option>
-                {designations.filter(d => !formData.dept_id || String(d.dept_id) === String(formData.dept_id)).map(d => (
-                  <option key={d.desig_id} value={d.desig_id}>{d.desig_name}</option>
-                ))}
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Shift *</label>
-              <select name="shift_id" value={formData.shift_id} onChange={handleChange} required>
-                <option value="">Select Shift</option>
-                {shifts.map(s => (
-                  <option key={s.shift_id} value={s.shift_id}>{s.shift_name}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="form-section-header">
-            <h4>Bank Details</h4>
-          </div>
-          <div className="form-row">
-
-      {showSalaryModal && (
-        <div className="modal-overlay">
-          <div className="modal-content salary-modal">
-            <div className="modal-header">
-              <h2>Assign Salary Structure</h2>
-              <p>Employee: {currentEmployee?.emp_id} | PAN: {currentEmployee?.pan}</p>
-            </div>
-            
-            <div className="modal-body">
-              <div className="salary-structure-form">
-                <table className="salary-table">
-                  <thead>
-                    <tr>
-                      <th>Select</th>
-                      <th>Pay Head</th>
-                      <th>Type</th>
-                      <th>Is %?</th>
-                      <th>Amount/Percentage</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {salaryData.map((item, idx) => (
-                      <tr key={idx} className={item.enabled ? 'enabled-row' : ''}>
-                        <td>
-                          <input 
-                            type="checkbox" 
-                            checked={item.enabled}
-                            onChange={(e) => handleSalaryChange(idx, 'enabled', e.target.checked)}
-                          />
-                        </td>
-                        <td>{item.pay_head_name}</td>
-                        <td>
-                          <span className={`type-badge ${item.pay_head_type.toLowerCase()}`}>
-                            {item.pay_head_type}
-                          </span>
-                        </td>
-                        <td>
-                          <input 
-                            type="checkbox" 
-                            checked={item.is_percentage}
-                            disabled={!item.enabled}
-                            onChange={(e) => handleSalaryChange(idx, 'is_percentage', e.target.checked)}
-                          />
-                        </td>
-                        <td>
-                          {item.is_percentage ? (
-                            <input 
-                              type="number" 
-                              step="0.01"
-                              placeholder="%" 
-                              value={item.percentage}
-                              disabled={!item.enabled}
-                              onChange={(e) => handleSalaryChange(idx, 'percentage', e.target.value)}
-                              className="small-input"
-                            />
-                          ) : (
-                            <input 
-                              type="number" 
-                              step="0.01"
-                              placeholder="₹" 
-                              value={item.amount}
-                              disabled={!item.enabled}
-                              onChange={(e) => handleSalaryChange(idx, 'amount', e.target.value)}
-                              className="small-input"
-                            />
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {payrollRules.length > 0 && (
-              <div style={{margin:'16px 0',padding:'12px',background:'#f8fafc',borderRadius:'8px',border:'1px solid #e2e8f0'}}>
-                <div style={{fontWeight:600,marginBottom:'8px',fontSize:'0.9rem'}}>Applicable Payroll Rules (auto-applied at payroll calculation)</div>
-                <table style={{width:'100%',fontSize:'0.85rem',borderCollapse:'collapse'}}>
-                  <thead>
-                    <tr style={{background:'#f1f5f9'}}>
-                      <th style={{padding:'4px 8px',textAlign:'left'}}>Rule</th>
-                      <th style={{padding:'4px 8px',textAlign:'left'}}>Expression</th>
-                      <th style={{padding:'4px 8px',textAlign:'left'}}>Applies To</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {payrollRules.map(r => (
-                      <tr key={r.payroll_rule_id}>
-                        <td style={{padding:'4px 8px'}}>{r.rule_name}</td>
-                        <td style={{padding:'4px 8px',fontFamily:'monospace'}}>{r.expression_text}</td>
-                        <td style={{padding:'4px 8px'}}>{r.targetPayHead?.head_name || '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            <div className="modal-footer">
-              <button onClick={skipSalary} className="btn btn-secondary">Skip for Now</button>
-              <button onClick={handleSalarySubmit} className="btn btn-primary">Save Salary Structure</button>
-            </div>
-          </div>
-        </div>
-      )}
-            <div className="form-group">
-              <label>Bank Name</label>
-              <input name="bank_name" value={formData.bank_name} onChange={handleChange} />
-            </div>
-            <div className="form-group">
-              <label>Account Number</label>
-              <input name="account_no" value={formData.account_no} onChange={handleChange} />
-            </div>
+            <div className="form-group"><label>Shift *</label><select name="shift_id" value={formData.shift_id} onChange={handleChange} required><option value="">Select Shift</option>{shifts.map(s => <option key={s.shift_id} value={s.shift_id}>{s.shift_name}</option>)}</select></div>
+            <div className="form-group"><label>Calculation Method *</label><select name="calculation_method" value={formData.calculation_method} onChange={handleChange} required><option value="Daily">Daily</option><option value="Monthly">Monthly</option></select></div>
           </div>
 
           <div className="form-row">
-            <div className="form-group">
-              <label>IFSC Code</label>
-              <input name="ifsc" value={formData.ifsc} onChange={handleChange} />
-            </div>
-            <div className="form-group">
-              <label>Mobile</label>
-              <input name="mobile" value={formData.mobile} onChange={handleChange} />
-            </div>
-          </div>
-
-          <div className="form-section-header">
-            <h4>PF & ESIC</h4>
+            <div className="form-group"><label>Bank Name</label><input name="bank_name" value={formData.bank_name} onChange={handleChange} required /></div>
+            <div className="form-group"><label>Account Number</label><input name="account_no" value={formData.account_no} onChange={handleChange} required /></div>
           </div>
 
           <div className="form-row">
-            <div className="form-group">
-              <label>PF Applicable</label>
-              <div className="checkbox-inline">
-                <input type="checkbox" id="pf_applicable" name="pf_applicable" checked={!!formData.pf_applicable} onChange={handleChange} />
-                <label htmlFor="pf_applicable">{formData.pf_applicable ? 'Yes' : 'No'}</label>
-              </div>
-              {formData.pf_applicable && (
-                <input name="uan" value={formData.uan} onChange={handleChange} placeholder="UAN Number" style={{marginTop:'6px'}} />
-              )}
-            </div>
-            <div className="form-group">
-              <label>ESIC Applicable</label>
-              <div className="checkbox-inline">
-                <input type="checkbox" id="esic_applicable" name="esic_applicable" checked={!!formData.esic_applicable} onChange={handleChange} />
-                <label htmlFor="esic_applicable">{formData.esic_applicable ? 'Yes' : 'No'}</label>
-              </div>
-              {formData.esic_applicable && (
-                <input name="esic_number" value={formData.esic_number} onChange={handleChange} placeholder="ESIC Number" style={{marginTop:'6px'}} />
-              )}
-            </div>
+            <div className="form-group"><label>IFSC Code</label><input name="ifsc" value={formData.ifsc} onChange={handleChange} required /></div>
+            <div className="form-group"><label>Mobile</label><input name="mobile" value={formData.mobile} onChange={handleChange} required /></div>
           </div>
 
-          <div className="form-group">
-            <label>Emergency Contact</label>
-            <input name="emergency_contact" value={formData.emergency_contact} onChange={handleChange} />
-          </div>
+          <div className="form-group"><label>Emergency Contact</label><input name="emergency_contact" value={formData.emergency_contact} onChange={handleChange} required /></div>
 
-          <div style={{display:'flex',gap:'8px',marginTop:'8px'}}>
-            <button type="submit" className="btn btn-primary">
-              {editingEmpId ? 'Update Employee' : 'Add Employee'}
-            </button>
-            {editingEmpId && (
-              <button type="button" className="btn btn-secondary" onClick={clearForm}>Clear / New Employee</button>
-            )}
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <button type="submit" className="btn btn-primary">{editingEmpId ? 'Update Employee' : 'Add Employee'}</button>
+            {editingEmpId && <button type="button" className="btn btn-secondary" onClick={clearForm}>Clear / New</button>}
           </div>
         </form>
 
@@ -570,33 +384,89 @@ export default function EmployeeSetup() {
           <h3>Added Employees ({empList.length})</h3>
           <div className="employee-list">
             {empList.map(emp => (
-              <div
-                key={emp.emp_id}
-                className={`employee-item${editingEmpId === emp.emp_id ? ' selected' : ''}`}
-                style={{cursor:'pointer'}}
-                onClick={() => loadEmployee(emp)}
-              >
+              <div key={emp.emp_id} className={`employee-item${editingEmpId === emp.emp_id ? ' selected' : ''}`} style={{ cursor: 'pointer' }} onClick={() => loadEmployee(emp)}>
                 <div>
                   <div><strong>ID:</strong> {emp.emp_id}</div>
                   <div><strong>PAN:</strong> {emp.pan}</div>
-                  <div><strong>Aadhar:</strong> {emp.aadhar_no}</div>
                 </div>
-                <button className="btn-icon btn-icon-danger" onClick={(e) => { e.stopPropagation(); deleteEmployee(emp.emp_id) }}>×</button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="btn btn-secondary" onClick={(e) => { e.stopPropagation(); openSalaryModal(emp) }}>Salary/CTC</button>
+                  <button type="button" className="btn-icon btn-icon-danger" onClick={(e) => { e.stopPropagation(); setConfirmDelete({ empId: emp.emp_id }) }}>×</button>
+                </div>
               </div>
             ))}
           </div>
         </div>
       </div>
 
+      {showSalaryModal && (
+        <div className="modal-overlay">
+          <div className="modal-content salary-modal" style={{ maxWidth: '1000px' }}>
+            <div className="modal-header">
+              <h2>Salary, CTC, and Method Link</h2>
+              <p>Employee: {currentEmployee?.emp_id}</p>
+            </div>
+            <div className="modal-body">
+              <div className="form-row" style={{ marginBottom: 12 }}>
+                <div className="form-group"><label>Annual CTC *</label><input type="number" step="0.01" value={annualCtc} onChange={(e) => setAnnualCtc(e.target.value)} placeholder="e.g. 900000" /></div>
+                <div className="form-group"><label>Monthly CTC</label><input value={monthlyCtc} disabled /></div>
+                <div className="form-group"><label>Total Fixed Earnings</label><input value={totalFixedEarnings.toFixed(2)} disabled /></div>
+              </div>
+
+              <div className="form-row" style={{ marginBottom: 12 }}>
+                <div className="form-group">
+                  <label>Payroll Method Template</label>
+                  <select value={selectedMethodId} onChange={(e) => setSelectedMethodId(e.target.value)}>
+                    <option value="">No method link</option>
+                    {methodOptions.map(m => <option key={m.method_id} value={m.method_id}>{m.method_name} (v{m.version})</option>)}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>Method Year</label>
+                  <input type="number" value={methodYear} onChange={(e) => setMethodYear(parseInt(e.target.value || new Date().getFullYear()))} />
+                </div>
+              </div>
+
+              <table className="salary-table">
+                <thead>
+                  <tr><th>Select</th><th>Pay Head</th><th>Type</th><th>Is % of CTC</th><th>Amount / %</th></tr>
+                </thead>
+                <tbody>
+                  {salaryData.map((item, idx) => (
+                    <tr key={idx} className={item.enabled ? 'enabled-row' : ''}>
+                      <td><input type="checkbox" checked={item.enabled} onChange={(e) => handleSalaryChange(idx, 'enabled', e.target.checked)} /></td>
+                      <td>{item.pay_head_name}</td>
+                      <td>{item.pay_head_type}</td>
+                      <td><input type="checkbox" checked={item.is_percentage} disabled={!item.enabled} onChange={(e) => handleSalaryChange(idx, 'is_percentage', e.target.checked)} /></td>
+                      <td>
+                        {item.is_percentage ? (
+                          <input type="number" step="0.01" value={item.percentage} disabled={!item.enabled} onChange={(e) => handleSalaryChange(idx, 'percentage', e.target.value)} placeholder="%" />
+                        ) : (
+                          <input type="number" step="0.01" value={item.amount} disabled={!item.enabled} onChange={(e) => handleSalaryChange(idx, 'amount', e.target.value)} placeholder="Amount" />
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => { setShowSalaryModal(false); setCurrentEmployee(null) }}>Close</button>
+              <button className="btn btn-primary" onClick={handleSalarySubmit}>Save</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="wizard-actions">
-        <button onClick={handleBack} className="btn btn-secondary">← Back</button>
-        <button onClick={handleFinish} className="btn btn-primary">Finish Setup →</button>
+        <button onClick={() => navigate('/setup/masters')} className="btn btn-secondary">← Back</button>
+        <button onClick={() => navigate('/dashboard')} className="btn btn-primary">Finish Setup →</button>
       </div>
 
       <ConfirmDialog
         isOpen={!!confirmDelete}
         onCancel={() => setConfirmDelete(null)}
-        onConfirm={handleConfirmDeleteEmployee}
+        onConfirm={handleDeleteEmployee}
         title="Confirm Delete"
         message="Are you sure you want to delete this employee?"
         variant="danger"
