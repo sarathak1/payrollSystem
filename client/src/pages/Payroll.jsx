@@ -252,6 +252,28 @@ export default function Payroll() {
           {selectedPayroll && (
             <div className="payroll-breakdown">
               <h3>Payroll Breakdown</h3>
+              {selectedPayroll.calculation_method && (
+                <div style={{display:'flex',gap:'12px',marginBottom:'12px',flexWrap:'wrap'}}>
+                  <span style={{background:'#eff6ff',color:'#1d4ed8',borderRadius:'6px',padding:'3px 10px',fontSize:'0.85rem',fontWeight:600}}>
+                    Method: {selectedPayroll.calculation_method}
+                  </span>
+                  {selectedPayroll.ctc_capped && (
+                    <span style={{background:'#fef3c7',color:'#b45309',borderRadius:'6px',padding:'3px 10px',fontSize:'0.85rem',fontWeight:600}}>
+                      ⚠ CTC cap applied (Monthly CTC limit: ₹{Number(selectedPayroll.monthly_ctc_cap).toLocaleString('en-IN')})
+                    </span>
+                  )}
+                  {selectedPayroll.annual_gross_projection != null && (
+                    <span style={{background:'#f0fdf4',color:'#166534',borderRadius:'6px',padding:'3px 10px',fontSize:'0.85rem',fontWeight:600}}>
+                      Annual Gross ≈ ₹{Number(selectedPayroll.annual_gross_projection).toLocaleString('en-IN')}
+                    </span>
+                  )}
+                  {selectedPayroll.annual_net_projection != null && (
+                    <span style={{background:'#f0fdf4',color:'#166534',borderRadius:'6px',padding:'3px 10px',fontSize:'0.85rem',fontWeight:600}}>
+                      Annual Net ≈ ₹{Number(selectedPayroll.annual_net_projection).toLocaleString('en-IN')}
+                    </span>
+                  )}
+                </div>
+              )}
               <div className="breakdown-grid">
                 <div className="breakdown-section">
                   <h4>Attendance Summary</h4>

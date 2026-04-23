@@ -9,6 +9,7 @@ export default function EmployeeSetup() {
   const [confirmDelete, setConfirmDelete] = useState(null)
   
   const [formData, setFormData] = useState({
+    emp_id: '',
     pan: '',
     aadhar_no: '',
     gender: '',
@@ -18,6 +19,7 @@ export default function EmployeeSetup() {
     doj: '',
     payroll_start_date: '',
     calculation_method: 'Monthly',
+    annual_ctc: '',
     dept_id: '',
     desig_id: '',
     shift_id: '',
@@ -74,8 +76,8 @@ export default function EmployeeSetup() {
   }
 
   const emptyForm = {
-    pan: '', aadhar_no: '', gender: '', dob: '', s_cid: '', brn_id: '',
-    doj: '', payroll_start_date: '', calculation_method: 'Monthly',
+    emp_id: '', pan: '', aadhar_no: '', gender: '', dob: '', s_cid: '', brn_id: '',
+    doj: '', payroll_start_date: '', calculation_method: 'Monthly', annual_ctc: '',
     dept_id: '', desig_id: '', shift_id: '', bank_name: '', account_no: '',
     ifsc: '', pf_applicable: false, uan: '', esic_applicable: false,
     esic_number: '', mobile: '', emergency_contact: ''
@@ -89,6 +91,7 @@ export default function EmployeeSetup() {
   const loadEmployee = (emp) => {
     setEditingEmpId(emp.emp_id)
     setFormData({
+      emp_id: emp.emp_id || '',
       pan: emp.pan || '',
       aadhar_no: emp.aadhar_no || '',
       gender: emp.gender || '',
@@ -98,6 +101,7 @@ export default function EmployeeSetup() {
       doj: emp.doj ? emp.doj.slice(0, 10) : '',
       payroll_start_date: emp.payroll_start_date ? emp.payroll_start_date.slice(0, 10) : '',
       calculation_method: emp.calculation_method || 'Monthly',
+      annual_ctc: emp.annual_ctc ? String(emp.annual_ctc) : '',
       dept_id: emp.dept_id ? String(emp.dept_id) : '',
       desig_id: emp.desig_id ? String(emp.desig_id) : '',
       shift_id: emp.shift_id ? String(emp.shift_id) : '',
@@ -115,7 +119,8 @@ export default function EmployeeSetup() {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
-    setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }))
+    const normalizedValue = name === 'emp_id' ? value.toUpperCase().replace(/[^A-Z0-9]/g, '') : value
+    setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : normalizedValue }))
 
     if (name === 's_cid') {
       const matchingBranch = branches.find(b => b.s_cid === value)
@@ -160,6 +165,12 @@ export default function EmployeeSetup() {
       desig_id: parseInt(formData.desig_id),
       shift_id: parseInt(formData.shift_id)
     }
+    // Don't send emp_id on edit (immutable), and omit if blank on create
+    if (editingEmpId) {
+      delete payload.emp_id
+    } else if (!payload.emp_id) {
+      delete payload.emp_id
+    }
 
     const res = await fetch(
       editingEmpId ? `/api/employees/${editingEmpId}` : '/api/employees',
@@ -169,6 +180,12 @@ export default function EmployeeSetup() {
         body: JSON.stringify(payload)
       }
     )
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      toast.error(errData.error || 'Failed to save employee')
+      return
+    }
 
     if (res.ok) {
       const savedEmployee = await res.json()
@@ -294,6 +311,23 @@ export default function EmployeeSetup() {
 
       <div className="employee-form-container">
         <form onSubmit={handleSubmit} className="employee-form">
+          {!editingEmpId && (
+            <div className="form-row">
+              <div className="form-group">
+                <label>Employee ID <span style={{fontWeight:400,color:'#64748b'}}>(leave blank to auto-generate)</span></label>
+                <input
+                  name="emp_id"
+                  value={formData.emp_id}
+                  onChange={handleChange}
+                  maxLength={9}
+                  placeholder="Auto-generated"
+                  style={{textTransform:'uppercase'}}
+                />
+              </div>
+              <div className="form-group" />
+            </div>
+          )}
+
           <div className="form-row">
             <div className="form-group">
               <label>PAN Number *</label>
@@ -361,6 +395,13 @@ export default function EmployeeSetup() {
                 <option value="Monthly">Monthly</option>
               </select>
             </div>
+            <div className="form-group">
+              <label>Annual CTC <span style={{fontWeight:400,color:'#64748b'}}>(optional cap)</span></label>
+              <input name="annual_ctc" type="number" step="1" min="0" placeholder="e.g. 600000" value={formData.annual_ctc} onChange={handleChange} />
+            </div>
+          </div>
+
+          <div className="form-row">
             <div className="form-group">
               <label>Department *</label>
               <select name="dept_id" value={formData.dept_id} onChange={handleChange} required>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Edit, DollarSign, Trash2 } from 'lucide-react'
+import { Plus, Edit, DollarSign, Trash2, Clock } from 'lucide-react'
 import { useToast } from '../components/Toast'
 import ConfirmDialog from '../components/ConfirmDialog'
 
@@ -29,6 +29,12 @@ export default function Employees() {
   const [filterGroup, setFilterGroup] = useState('')
   const [filterSubCompany, setFilterSubCompany] = useState('')
   const [filterBranch, setFilterBranch] = useState('')
+
+  // Payroll method history
+  const [showMethodModal, setShowMethodModal] = useState(false)
+  const [methodHistoryEmp, setMethodHistoryEmp] = useState(null)
+  const [methodHistory, setMethodHistory] = useState([])
+  const [newMethodForm, setNewMethodForm] = useState({ calculation_method: 'Monthly', effective_from: '' })
 
   useEffect(() => {
     const saved = JSON.parse(localStorage.getItem('screenFilters') || '{}')
@@ -166,6 +172,8 @@ export default function Employees() {
       doj: emp.doj ? emp.doj.split('T')[0] : '',
       payroll_start_date: emp.payroll_start_date ? emp.payroll_start_date.split('T')[0] : '',
       calculation_method: emp.calculation_method || 'Monthly',
+      annual_ctc: emp.annual_ctc ? String(emp.annual_ctc) : '',
+      method_effective_from: '',
       dept_id: emp.dept_id || '',
       desig_id: emp.desig_id || '',
       shift_id: emp.shift_id || '',
@@ -209,6 +217,46 @@ export default function Employees() {
     } catch (err) {
       console.error('Error updating employee:', err)
       toast.error('Error updating employee')
+    }
+  }
+
+  const openMethodHistory = async (emp) => {
+    setMethodHistoryEmp(emp)
+    setNewMethodForm({ calculation_method: emp.calculation_method || 'Monthly', effective_from: '' })
+    try {
+      const res = await fetch(`/api/employees/${emp.emp_id}/payroll-methods`)
+      const data = await res.json()
+      setMethodHistory(Array.isArray(data) ? data : [])
+    } catch {
+      setMethodHistory([])
+    }
+    setShowMethodModal(true)
+  }
+
+  const handleAddMethod = async () => {
+    if (!newMethodForm.effective_from) {
+      toast.error('Effective From date is required')
+      return
+    }
+    try {
+      const res = await fetch(`/api/employees/${methodHistoryEmp.emp_id}/payroll-methods`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newMethodForm)
+      })
+      if (res.ok) {
+        const updated = await res.json()
+        setMethodHistory(Array.isArray(updated) ? updated : [])
+        toast.success('Payroll method added successfully')
+        setNewMethodForm({ calculation_method: 'Monthly', effective_from: '' })
+        // Refresh employees list to get updated calculation_method
+        fetchEmployees()
+      } else {
+        const err = await res.json().catch(() => ({}))
+        toast.error(err.error || 'Failed to add payroll method')
+      }
+    } catch {
+      toast.error('Error adding payroll method')
     }
   }
 
@@ -329,6 +377,13 @@ export default function Employees() {
                     >
                       <DollarSign size={16} />
                     </button>
+                    <button
+                      className="btn-icon"
+                      onClick={() => openMethodHistory(emp)}
+                      title="Payroll Method History"
+                    >
+                      <Clock size={16} />
+                    </button>
                     <button 
                       className="btn-icon btn-icon-danger" 
                       onClick={() => deleteEmployee(emp.emp_id)}
@@ -432,6 +487,17 @@ export default function Employees() {
 
                 <div className="form-row">
                   <div className="form-group">
+                    <label>Method Effective From <span style={{fontWeight:400,color:'#64748b'}}>(required if changing method)</span></label>
+                    <input name="method_effective_from" type="date" value={editFormData.method_effective_from || ''} onChange={handleEditChange} />
+                  </div>
+                  <div className="form-group">
+                    <label>Annual CTC <span style={{fontWeight:400,color:'#64748b'}}>(optional cap)</span></label>
+                    <input name="annual_ctc" type="number" step="1" min="0" placeholder="e.g. 600000" value={editFormData.annual_ctc || ''} onChange={handleEditChange} />
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
                     <label>Department</label>
                     <select name="dept_id" value={editFormData.dept_id} onChange={handleEditChange}>
                       <option value="">Select Department</option>
@@ -494,6 +560,64 @@ export default function Employees() {
                   <button type="submit" className="btn btn-primary">Update Employee</button>
                 </div>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showMethodModal && methodHistoryEmp && (
+        <div className="modal-overlay" onClick={() => setShowMethodModal(false)}>
+          <div className="modal-content large-modal" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Payroll Method History — {methodHistoryEmp.emp_id}</h2>
+              <button className="close-btn" onClick={() => setShowMethodModal(false)}>×</button>
+            </div>
+            <div className="modal-body">
+              <table className="data-table" style={{marginBottom:'24px'}}>
+                <thead>
+                  <tr>
+                    <th>Method</th>
+                    <th>Effective From</th>
+                    <th>Effective To</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {methodHistory.length === 0 ? (
+                    <tr><td colSpan={3} style={{textAlign:'center',color:'#94a3b8'}}>No history found</td></tr>
+                  ) : methodHistory.map(m => (
+                    <tr key={m.method_id}>
+                      <td>{m.calculation_method}</td>
+                      <td>{m.effective_from ? new Date(m.effective_from).toLocaleDateString() : '—'}</td>
+                      <td>{m.effective_to ? new Date(m.effective_to).toLocaleDateString() : 'Current'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div style={{borderTop:'1px solid #e2e8f0',paddingTop:'16px'}}>
+                <h4 style={{marginBottom:'12px'}}>Add New Method Entry</h4>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Calculation Method *</label>
+                    <select
+                      value={newMethodForm.calculation_method}
+                      onChange={e => setNewMethodForm(p => ({ ...p, calculation_method: e.target.value }))}
+                    >
+                      <option value="Daily">Daily</option>
+                      <option value="Monthly">Monthly</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Effective From *</label>
+                    <input
+                      type="date"
+                      value={newMethodForm.effective_from}
+                      onChange={e => setNewMethodForm(p => ({ ...p, effective_from: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <button className="btn btn-primary" onClick={handleAddMethod}>Add Method Entry</button>
+              </div>
             </div>
           </div>
         </div>

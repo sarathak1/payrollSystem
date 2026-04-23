@@ -147,6 +147,7 @@ model Employee {
   doj                   DateTime @db.Date
   payroll_start_date    DateTime @db.Date
   calculation_method    String   @db.VarChar(10)
+  annual_ctc            Decimal? @db.Decimal(14,2)
   bank_name             String
   ifsc                  String
   account_number        String   @unique
@@ -163,12 +164,30 @@ model Employee {
   reports       Employee[]  @relation("EmployeeReportsTo")
   attendanceRecords Attendance[]
   salaryStructure   SalaryStructure[]
+  payrollMethods    EmployeePayrollMethod[]
   payrollRecords    Payroll[]
   leaveBalances     EmployeeLeaveBalance[]
   leaveRequests     LeaveRequest[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model EmployeePayrollMethod {
+  method_id           Int      @id @default(autoincrement())
+  emp_id              String   @db.VarChar(9)
+  calculation_method  String   @db.VarChar(20)
+  effective_from      DateTime @db.Date
+  effective_to        DateTime? @db.Date
+
+  employee            Employee @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([emp_id, effective_from])
+  @@index([emp_id, effective_from])
+  @@map("employee_payroll_methods")
 }
 
 model Attendance {
@@ -365,6 +384,7 @@ model PayrollRule {
   s_cid            String   @db.VarChar(10)
   rule_name        String   @db.VarChar(80)
   expression_text  String   @db.Text
+  condition_expression String? @db.Text
   parsed_blocks    String?  @db.Text
   target_pay_id    Int?
   is_active        Boolean  @default(true)

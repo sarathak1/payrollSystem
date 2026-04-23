@@ -20,6 +20,11 @@ export default function Settings() {
   const [subCompanyId, setSubCompanyId] = useState('')
   const [subCompanyName, setSubCompanyName] = useState('')
   const [subGroupCid, setSubGroupCid] = useState('')
+  const [subEmpPrefix, setSubEmpPrefix] = useState('')
+  const [subEmpSuffix, setSubEmpSuffix] = useState('')
+  const [subComPrefix, setSubComPrefix] = useState('')
+  const [subComSuffix, setSubComSuffix] = useState('')
+  const [subEmpIdStart, setSubEmpIdStart] = useState('')
   const [subCompanyList, setSubCompanyList] = useState([])
   const [editingSub, setEditingSub] = useState(null)
 
@@ -76,6 +81,7 @@ export default function Settings() {
   // Payroll Rule State
   const [ruleName, setRuleName] = useState('')
   const [ruleExpression, setRuleExpression] = useState('')
+  const [ruleCondition, setRuleCondition] = useState('')
   const [ruleTargetPayId, setRuleTargetPayId] = useState('')
   const [ruleSubCid, setRuleSubCid] = useState('')
   const [ruleList, setRuleList] = useState([])
@@ -209,20 +215,39 @@ export default function Settings() {
   }
 
   // Sub Company Functions
+  const resetSubForm = () => {
+    setSubCompanyId('')
+    setSubCompanyName('')
+    setSubGroupCid('')
+    setSubEmpPrefix('')
+    setSubEmpSuffix('')
+    setSubComPrefix('')
+    setSubComSuffix('')
+    setSubEmpIdStart('')
+    setEditingSub(null)
+  }
+
   const addSubCompany = async (e) => {
     e.preventDefault()
     const res = await fetch('/api/sub-companies', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ s_cmp_id: subCompanyId, g_cid: subGroupCid, s_company_name: subCompanyName })
+      body: JSON.stringify({
+        s_cmp_id: subCompanyId,
+        g_cid: subGroupCid,
+        s_company_name: subCompanyName,
+        emp_prefix: subEmpPrefix || null,
+        emp_suffix: subEmpSuffix || null,
+        com_prefix: subComPrefix || null,
+        com_suffix: subComSuffix || null,
+        emp_id_start: subEmpIdStart ? parseInt(subEmpIdStart) : null
+      })
     })
     if (res.ok) {
       const r = await res.json()
       setSubCompanyList(prev => [...prev, r])
       setSubCompanies(prev => [...prev, r])
-      setSubCompanyId('')
-      setSubCompanyName('')
-      setSubGroupCid('')
+      resetSubForm()
       toast.success('Sub company added successfully')
     } else {
       toast.error('Failed to add sub company')
@@ -235,16 +260,21 @@ export default function Settings() {
     const res = await fetch(`/api/sub-companies/${editingSub.s_cmp_id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ g_cid: subGroupCid, s_company_name: subCompanyName })
+      body: JSON.stringify({
+        g_cid: subGroupCid,
+        s_company_name: subCompanyName,
+        emp_prefix: subEmpPrefix || null,
+        emp_suffix: subEmpSuffix || null,
+        com_prefix: subComPrefix || null,
+        com_suffix: subComSuffix || null,
+        emp_id_start: subEmpIdStart ? parseInt(subEmpIdStart) : null
+      })
     })
     if (res.ok) {
       const r = await res.json()
       setSubCompanyList(prev => prev.map(s => s.s_cmp_id === editingSub.s_cmp_id ? r : s))
       setSubCompanies(prev => prev.map(s => s.s_cmp_id === editingSub.s_cmp_id ? r : s))
-      setSubCompanyId('')
-      setSubCompanyName('')
-      setSubGroupCid('')
-      setEditingSub(null)
+      resetSubForm()
       toast.success('Sub company updated successfully')
     } else {
       toast.error('Failed to update sub company')
@@ -273,14 +303,14 @@ export default function Settings() {
     setSubCompanyId(sub.s_cmp_id)
     setSubCompanyName(sub.s_company_name)
     setSubGroupCid(sub.g_cid)
+    setSubEmpPrefix(sub.emp_prefix || '')
+    setSubEmpSuffix(sub.emp_suffix || '')
+    setSubComPrefix(sub.com_prefix || '')
+    setSubComSuffix(sub.com_suffix || '')
+    setSubEmpIdStart(sub.emp_id_start != null ? String(sub.emp_id_start) : '')
   }
 
-  const cancelEditSub = () => {
-    setEditingSub(null)
-    setSubCompanyId('')
-    setSubCompanyName('')
-    setSubGroupCid('')
-  }
+  const cancelEditSub = () => { resetSubForm() }
 
   // Department Functions
   const addDepartment = async (e) => {
@@ -816,6 +846,7 @@ export default function Settings() {
   const resetPayrollRuleForm = () => {
     setRuleName('')
     setRuleExpression('')
+    setRuleCondition('')
     setRuleTargetPayId('')
     setRuleSubCid('')
     setRuleActive(true)
@@ -831,6 +862,7 @@ export default function Settings() {
         s_cid: ruleSubCid,
         rule_name: ruleName,
         expression_text: ruleExpression,
+        condition_expression: ruleCondition || null,
         target_pay_id: ruleTargetPayId || null,
         is_active: ruleActive
       })
@@ -855,6 +887,7 @@ export default function Settings() {
         s_cid: ruleSubCid,
         rule_name: ruleName,
         expression_text: ruleExpression,
+        condition_expression: ruleCondition || null,
         target_pay_id: ruleTargetPayId || null,
         is_active: ruleActive
       })
@@ -889,6 +922,7 @@ export default function Settings() {
     setEditingRule(rule)
     setRuleName(rule.rule_name || '')
     setRuleExpression(rule.expression_text || '')
+    setRuleCondition(rule.condition_expression || '')
     setRuleTargetPayId(rule.target_pay_id ? String(rule.target_pay_id) : '')
     setRuleSubCid(rule.s_cid || '')
     setRuleActive(rule.is_active !== false)
@@ -1173,6 +1207,39 @@ export default function Settings() {
                   <option key={g.g_cid} value={g.g_cid}>{g.g_cid} - {g.g_company_name}</option>
                 ))}
               </select>
+              <input
+                placeholder="Employee ID Prefix (optional)"
+                value={subEmpPrefix}
+                onChange={e => setSubEmpPrefix(e.target.value.toUpperCase().slice(0, 4))}
+                maxLength={4}
+                title="Up to 4 chars prepended to each employee ID"
+              />
+              <input
+                placeholder="Employee ID Suffix (optional)"
+                value={subEmpSuffix}
+                onChange={e => setSubEmpSuffix(e.target.value.toUpperCase().slice(0, 4))}
+                maxLength={4}
+                title="Up to 4 chars appended to each employee ID"
+              />
+              <input
+                placeholder="Company Prefix (optional)"
+                value={subComPrefix}
+                onChange={e => setSubComPrefix(e.target.value.toUpperCase().slice(0, 4))}
+                maxLength={4}
+              />
+              <input
+                placeholder="Company Suffix (optional)"
+                value={subComSuffix}
+                onChange={e => setSubComSuffix(e.target.value.toUpperCase().slice(0, 4))}
+                maxLength={4}
+              />
+              <input
+                type="number"
+                placeholder="Employee ID Start Number (optional)"
+                value={subEmpIdStart}
+                onChange={e => setSubEmpIdStart(e.target.value)}
+                min={1}
+              />
               <div className="inline-form-actions">
                 <button type="submit" className="btn btn-primary">
                   {editingSub ? 'Update' : 'Add'} Sub Company
@@ -1187,7 +1254,10 @@ export default function Settings() {
                 const groupCompany = groupList.find(g => g.g_cid === s.g_cid);
                 return (
                   <div key={s.s_cmp_id} className="item-card">
-                    <span>{s.s_cmp_id} - {s.s_company_name} - {groupCompany?.g_company_name || 'N/A'}</span>
+                    <span>
+                      {s.s_cmp_id} - {s.s_company_name} - {groupCompany?.g_company_name || 'N/A'}
+                      {(s.emp_prefix || s.emp_suffix) ? ` [${s.emp_prefix || ''}...${s.emp_suffix || ''}]` : ''}
+                    </span>
                     <div className="item-actions">
                       <button className="btn-icon" onClick={() => startEditSub(s)} title="Edit">
                         <Edit size={16} />
@@ -1666,6 +1736,63 @@ export default function Settings() {
                   />
                 </div>
               </div>
+
+              {/* Condition Builder */}
+              <div style={{width:'100%',background:'#fffbeb',border:'1px solid #fde68a',borderRadius:'8px',padding:'12px',marginTop:'4px'}}>
+                <div style={{marginBottom:'8px',fontWeight:500,fontSize:'0.85rem',color:'#92400e'}}>Condition (Optional) — Rule only applies when this is true</div>
+                <div style={{marginBottom:'8px',fontSize:'0.78rem',color:'#78350f'}}>
+                  e.g. <code>GENDER == 'Female' &amp;&amp; GROSS_EARNINGS &lt; 25000</code>
+                </div>
+                <div style={{marginBottom:'8px'}}>
+                  <div style={{fontSize:'0.78rem',color:'var(--gray-500)',marginBottom:'4px'}}>Condition Variables</div>
+                  <div style={{display:'flex',flexWrap:'wrap',gap:'4px'}}>
+                    {['GENDER','GROSS_EARNINGS','BASIC','DAYS_PRESENT','ABSENT_DAYS','TOTAL_DAYS'].map(v => (
+                      <button key={v} type="button"
+                        onClick={() => setRuleCondition(prev => (prev ? prev + ' ' : '') + v)}
+                        style={{padding:'2px 8px',borderRadius:'12px',border:'1px solid #f59e0b',background:'#fef3c7',color:'#92400e',fontSize:'0.78rem',cursor:'pointer'}}>
+                        {v}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{marginBottom:'8px'}}>
+                  <div style={{fontSize:'0.78rem',color:'var(--gray-500)',marginBottom:'4px'}}>Comparisons &amp; Logic</div>
+                  <div style={{display:'flex',gap:'4px',flexWrap:'wrap'}}>
+                    {["==", "!=", "<", ">", "<=", ">=", "&&", "||", "(", ")"].map(op => (
+                      <button key={op} type="button"
+                        onClick={() => setRuleCondition(prev => (prev ? prev + ' ' : '') + op)}
+                        style={{padding:'2px 10px',borderRadius:'6px',border:'1px solid #d97706',background:'#fff',fontSize:'0.85rem',cursor:'pointer',fontFamily:'monospace'}}>
+                        {op}
+                      </button>
+                    ))}
+                    {["'Male'", "'Female'"].map(v => (
+                      <button key={v} type="button"
+                        onClick={() => setRuleCondition(prev => (prev ? prev + ' ' : '') + v)}
+                        style={{padding:'2px 8px',borderRadius:'12px',border:'1px solid #d97706',background:'#fef3c7',color:'#78350f',fontSize:'0.78rem',cursor:'pointer',fontFamily:'monospace'}}>
+                        {v}
+                      </button>
+                    ))}
+                    <button type="button"
+                      onClick={() => setRuleCondition(prev => prev.trimEnd().replace(/\S+$/, '').trimEnd())}
+                      style={{padding:'2px 10px',borderRadius:'6px',border:'1px solid #fca5a5',background:'#fef2f2',color:'#991b1b',fontSize:'0.78rem',cursor:'pointer'}}>
+                      ⌫
+                    </button>
+                    <button type="button"
+                      onClick={() => setRuleCondition('')}
+                      style={{padding:'2px 10px',borderRadius:'6px',border:'1px solid #fca5a5',background:'#fef2f2',color:'#991b1b',fontSize:'0.78rem',cursor:'pointer'}}>
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <input
+                    value={ruleCondition}
+                    onChange={e => setRuleCondition(e.target.value)}
+                    placeholder="Leave empty to always apply"
+                    style={{width:'100%',fontFamily:'monospace',fontSize:'0.9rem'}}
+                  />
+                </div>
+              </div>
               <label className="checkbox-inline">
                 <input 
                   type="checkbox"
@@ -1692,8 +1819,9 @@ export default function Settings() {
                 ruleList.map(r => (
                   <div key={r.payroll_rule_id} className="item-card">
                     <span>
-                      {r.rule_name} - {r.expression_text}
-                      {r.targetPayHead?.head_name ? ` -> ${r.targetPayHead.head_name}` : ''}
+                      {r.rule_name} — {r.expression_text}
+                      {r.condition_expression ? ` (if: ${r.condition_expression})` : ''}
+                      {r.targetPayHead?.head_name ? ` → ${r.targetPayHead.head_name}` : ''}
                       {r.is_active === false ? ' (Inactive)' : ''}
                     </span>
                     <div className="item-actions">

@@ -1,3 +1,26 @@
+Latest minutes
+
+prefix and suffix non mandatory columns for subcompanies employee code so that employee codes start with the prefix and or end with suffix
+
+
+manual entry for employee id needed , but by defualt next employee based on length of employees in that subcompany
+
+an employee can have different payroll calculation  methods in a particular year  
+
+save methods for calculating payrolls, and then just link the methods to employees 
+
+percentage is always of ctc in payment calculator
+total of all earnings is ctc it should not go above it
+
+ calculated value should be both in annual and monthly
+
+ for deductions  just use formlas
+
+improve the formula generator, i plan to give it to any chartered accountants and then they should easily fill in their required methods and formulas and be good to go
+
+
+older minutes
+
 with effect from date for payroll(can be multiple) 
 methods can be used for pay structure
 in pay structure formula add logical operations( eg if female && salary < 25000 then pta deduction applied)

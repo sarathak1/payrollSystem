@@ -35,6 +35,100 @@ function parseBooleanFlag(value, defaultValue = false) {
   return String(value).toLowerCase() === 'true';
 }
 
+function normalizeDateOnly(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+function dayBefore(dateValue) {
+  const date = normalizeDateOnly(dateValue);
+  if (!date) return null;
+  date.setDate(date.getDate() - 1);
+  return date;
+}
+
+function normalizeEmployeeId(value) {
+  return String(value || '').trim().toUpperCase();
+}
+
+async function upsertEmployeePayrollMethodTx(tx, emp_id, calculation_method, effectiveFromInput) {
+  const normalizedMethod = String(calculation_method || '').trim();
+  if (!normalizedMethod) throw new Error('calculation_method is required');
+
+  const effectiveFrom = normalizeDateOnly(effectiveFromInput || new Date());
+  if (!effectiveFrom) throw new Error('Invalid effective_from date');
+
+  const nextMethod = await tx.employeePayrollMethod.findFirst({
+    where: { emp_id, effective_from: { gt: effectiveFrom } },
+    orderBy: { effective_from: 'asc' }
+  });
+  const calculatedEffectiveTo = nextMethod ? dayBefore(nextMethod.effective_from) : null;
+
+  const sameStart = await tx.employeePayrollMethod.findFirst({
+    where: { emp_id, effective_from: effectiveFrom }
+  });
+
+  if (sameStart) {
+    return tx.employeePayrollMethod.update({
+      where: { method_id: sameStart.method_id },
+      data: {
+        calculation_method: normalizedMethod,
+        effective_to: calculatedEffectiveTo
+      }
+    });
+  }
+
+  const previousMethod = await tx.employeePayrollMethod.findFirst({
+    where: {
+      emp_id,
+      effective_from: { lt: effectiveFrom },
+      OR: [
+        { effective_to: null },
+        { effective_to: { gte: effectiveFrom } }
+      ]
+    },
+    orderBy: { effective_from: 'desc' }
+  });
+
+  if (previousMethod) {
+    await tx.employeePayrollMethod.update({
+      where: { method_id: previousMethod.method_id },
+      data: { effective_to: dayBefore(effectiveFrom) }
+    });
+  }
+
+  return tx.employeePayrollMethod.create({
+    data: {
+      emp_id,
+      calculation_method: normalizedMethod,
+      effective_from: effectiveFrom,
+      effective_to: calculatedEffectiveTo
+    }
+  });
+}
+
+async function getEmployeePayrollMethodForDate(emp_id, forDateInput, fallbackMethod = 'Monthly') {
+  const forDate = normalizeDateOnly(forDateInput || new Date()) || normalizeDateOnly(new Date());
+  const matched = await prisma.employeePayrollMethod.findFirst({
+    where: {
+      emp_id,
+      effective_from: { lte: forDate },
+      OR: [
+        { effective_to: null },
+        { effective_to: { gte: forDate } }
+      ]
+    },
+    orderBy: { effective_from: 'desc' }
+  });
+
+  return {
+    calculation_method: matched?.calculation_method || fallbackMethod || 'Monthly',
+    effective_from: matched?.effective_from || null
+  };
+}
+
 function mapPayrollExpressionToBlocks(expressionText) {
   const normalized = String(expressionText || '').trim();
   if (!normalized) return [];
@@ -78,6 +172,33 @@ function evaluateExpression(expressionText, vars = {}) {
   }
 }
 
+// Evaluates a condition expression (boolean) for payroll rule gating.
+// Supports numeric comparisons AND string comparisons (e.g. GENDER == 'Female').
+// vars: { GENDER: 'Female', GROSS_EARNINGS: 50000, ... }
+function evaluateCondition(conditionText, vars = {}) {
+  if (!conditionText || !String(conditionText).trim()) return true; // no condition = always applies
+  try {
+    let expr = String(conditionText).trim();
+    // Replace variable names longest-first to avoid partial matches
+    const sortedKeys = Object.keys(vars).sort((a, b) => b.length - a.length);
+    sortedKeys.forEach(key => {
+      const safeKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const val = vars[key];
+      const replacement = typeof val === 'string' ? JSON.stringify(val) : (Number(val) || 0);
+      expr = expr.replace(new RegExp('\\b' + safeKey + '\\b', 'g'), replacement);
+    });
+    // Replace == with === for strict equality (user-friendly syntax)
+    expr = expr.replace(/([^!=<>])=([^=])/g, '$1===$2');
+    // Safety gate: allow digits, operators, parens, dots, quotes, comparison/logic operators
+    if (/[^0-9a-zA-Z_'".,\s<>!=&|()!+\-*/]/.test(expr)) return false;
+    // eslint-disable-next-line no-new-func
+    const result = Function('"use strict"; return (' + expr + ')')();
+    return !!result;
+  } catch {
+    return false;
+  }
+}
+
 function buildEmployeeWhereFromFilters(query = {}) {
   const where = {};
   if (query.emp_id) where.emp_id = query.emp_id;
@@ -111,10 +232,17 @@ async function generateEmployeeId(s_cid) {
   const count = await prisma.employee.count({ where: { s_cid } });
   const prefix = `${sub.emp_prefix ?? ''}${sub.com_prefix ?? ''}`;
   const suffix = sub.emp_suffix ?? '';
-  const number = String(count + 1).padStart(5, '0');
-  let id = `${prefix}${number}${suffix}`;
-  if (id.length > 9) id = id.substring(0, 9);
-  return id;
+
+  for (let offset = 0; offset < 100000; offset++) {
+    const number = String(count + 1 + offset).padStart(5, '0');
+    let id = `${prefix}${number}${suffix}`;
+    if (id.length > 9) id = id.substring(0, 9);
+
+    const exists = await prisma.employee.findUnique({ where: { emp_id: id } });
+    if (!exists) return id;
+  }
+
+  throw new Error('Unable to generate a unique employee id');
 }
 
 // Base route
@@ -739,7 +867,9 @@ app.post('/api/employees', async (req, res) => {
     pf_applicable,
     uan,
     esic_applicable,
-    esic_number
+    esic_number,
+    emp_id: manual_emp_id,
+    annual_ctc
   } = req.body;
   if (!s_cid || !pan || !aadhar_no || !doj || !payroll_start_date || !calculation_method || !bank_name || !ifsc || !account_no || !mobile || !emergency_contact) {
     return res.status(400).json({ error: 'Missing required fields' });
@@ -759,35 +889,59 @@ app.post('/api/employees', async (req, res) => {
     if (emergency_contact === mobile) {
       return res.status(400).json({ error: 'Emergency contact must be different from mobile' });
     }
-    // Generate emp_id
-    const emp_id = await generateEmployeeId(s_cid);
-    const emp = await prisma.employee.create({ data: {
-      emp_id,
-      pan: normalizedPan,
-      aadhar_no,
-      gender: gender || null,
-      pf_applicable: parseBooleanFlag(pf_applicable, false),
-      uan: uan || null,
-      esic_applicable: parseBooleanFlag(esic_applicable, false),
-      esic_number: esic_number || null,
-      subCompany: {
-        connect: { s_cmp_id: s_cid }
-      },
-      doj: new Date(doj),
-      payroll_start_date: new Date(payroll_start_date),
-      calculation_method,
-      bank_name,
-      ifsc,
-      account_number: account_no,
-      mobile,
-      emergency_contact,
-      dob: dob ? new Date(dob) : null,
-      ...(brn_id && { branch: { connect: { brn_id: parseInt(brn_id) } } }),
-      ...(dept_id && { department: { connect: { dept_id: parseInt(dept_id) } } }),
-      ...(desig_id && { designation: { connect: { desig_id: parseInt(desig_id) } } }),
-      ...(shift_id && { shift: { connect: { shift_id: parseInt(shift_id) } } }),
-      ...(reporting_to && { reportsTo: { connect: { emp_id: reporting_to } } })
-    }});
+
+    // Resolve emp_id: use manual if provided, otherwise auto-generate
+    let emp_id;
+    if (manual_emp_id) {
+      emp_id = normalizeEmployeeId(manual_emp_id);
+      if (emp_id.length === 0 || emp_id.length > 9) {
+        return res.status(400).json({ error: 'Manual employee ID must be 1–9 characters' });
+      }
+      if (!/^[A-Z0-9]+$/.test(emp_id)) {
+        return res.status(400).json({ error: 'Employee ID must contain only letters and digits' });
+      }
+      const existing = await prisma.employee.findUnique({ where: { emp_id } });
+      if (existing) {
+        return res.status(409).json({ error: `Employee ID ${emp_id} is already taken` });
+      }
+    } else {
+      emp_id = await generateEmployeeId(s_cid);
+    }
+
+    const emp = await prisma.$transaction(async (tx) => {
+      const created = await tx.employee.create({ data: {
+        emp_id,
+        pan: normalizedPan,
+        aadhar_no,
+        gender: gender || null,
+        pf_applicable: parseBooleanFlag(pf_applicable, false),
+        uan: uan || null,
+        esic_applicable: parseBooleanFlag(esic_applicable, false),
+        esic_number: esic_number || null,
+        subCompany: {
+          connect: { s_cmp_id: s_cid }
+        },
+        doj: new Date(doj),
+        payroll_start_date: new Date(payroll_start_date),
+        calculation_method,
+        annual_ctc: annual_ctc ? parseFloat(annual_ctc) : null,
+        bank_name,
+        ifsc,
+        account_number: account_no,
+        mobile,
+        emergency_contact,
+        dob: dob ? new Date(dob) : null,
+        ...(brn_id && { branch: { connect: { brn_id: parseInt(brn_id) } } }),
+        ...(dept_id && { department: { connect: { dept_id: parseInt(dept_id) } } }),
+        ...(desig_id && { designation: { connect: { desig_id: parseInt(desig_id) } } }),
+        ...(shift_id && { shift: { connect: { shift_id: parseInt(shift_id) } } }),
+        ...(reporting_to && { reportsTo: { connect: { emp_id: reporting_to } } })
+      }});
+      // Seed initial payroll method history record
+      await upsertEmployeePayrollMethodTx(tx, emp_id, calculation_method, payroll_start_date);
+      return created;
+    });
+
     res.status(201).json(emp);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -816,7 +970,8 @@ app.get('/api/employees/:emp_id', async (req, res) => {
 
 app.put('/api/employees/:emp_id', async (req, res) => {
   const id = req.params.emp_id;
-  const updateData = { ...req.body };
+  const { method_effective_from, ...rest } = req.body;
+  const updateData = { ...rest };
   try {
     if (updateData.pan) {
       const normalizedPan = String(updateData.pan).toUpperCase();
@@ -825,7 +980,15 @@ app.put('/api/employees/:emp_id', async (req, res) => {
       }
       updateData.pan = normalizedPan;
     }
-    const updated = await prisma.employee.update({ where: { emp_id: id }, data: updateData });
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const savedEmp = await tx.employee.update({ where: { emp_id: id }, data: updateData });
+      // If calculation_method is being changed, add a new method history entry
+      if (updateData.calculation_method && method_effective_from) {
+        await upsertEmployeePayrollMethodTx(tx, id, updateData.calculation_method, method_effective_from);
+      }
+      return savedEmp;
+    });
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -837,6 +1000,48 @@ app.delete('/api/employees/:emp_id', async (req, res) => {
   try {
     await prisma.employee.delete({ where: { emp_id: id } });
     res.status(204).send();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Employee payroll method history
+app.get('/api/employees/:emp_id/payroll-methods', async (req, res) => {
+  try {
+    const methods = await prisma.employeePayrollMethod.findMany({
+      where: { emp_id: req.params.emp_id },
+      orderBy: { effective_from: 'desc' }
+    });
+    res.json(methods);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/employees/:emp_id/payroll-methods', async (req, res) => {
+  const { emp_id } = req.params;
+  const { calculation_method, effective_from } = req.body;
+  if (!calculation_method || !effective_from) {
+    return res.status(400).json({ error: 'calculation_method and effective_from are required' });
+  }
+  try {
+    const emp = await prisma.employee.findUnique({ where: { emp_id } });
+    if (!emp) return res.status(404).json({ error: 'Employee not found' });
+
+    await prisma.$transaction(async (tx) => {
+      await upsertEmployeePayrollMethodTx(tx, emp_id, calculation_method, effective_from);
+      // Keep employee.calculation_method in sync with latest entry
+      await tx.employee.update({
+        where: { emp_id },
+        data: { calculation_method }
+      });
+    });
+
+    const methods = await prisma.employeePayrollMethod.findMany({
+      where: { emp_id },
+      orderBy: { effective_from: 'desc' }
+    });
+    res.status(201).json(methods);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1224,7 +1429,7 @@ app.delete('/api/holidays/:holiday_id', async (req, res) => {
 // Payroll Rule Engine
 app.post('/api/payroll-rules', async (req, res) => {
   try {
-    const { s_cid, rule_name, expression_text, target_pay_id = null, is_active = true } = req.body;
+    const { s_cid, rule_name, expression_text, target_pay_id = null, is_active = true, condition_expression = null } = req.body;
     if (!s_cid || !rule_name || !expression_text) {
       return res.status(400).json({ error: 's_cid, rule_name and expression_text are required' });
     }
@@ -1240,7 +1445,8 @@ app.post('/api/payroll-rules', async (req, res) => {
         expression_text,
         parsed_blocks: JSON.stringify(blocks),
         target_pay_id: target_pay_id ? parseInt(target_pay_id) : null,
-        is_active: parseBooleanFlag(is_active, true)
+        is_active: parseBooleanFlag(is_active, true),
+        condition_expression: condition_expression || null
       }
     });
     res.status(201).json(created);
@@ -1322,6 +1528,13 @@ async function calculatePayroll(emp_id, month, year) {
   const endDate = new Date(year, month, 0);
   const daysInMonth = endDate.getDate();
 
+  // Resolve which calculation method is active for this payroll period
+  const { calculation_method: activeMethod } = await getEmployeePayrollMethodForDate(
+    emp_id,
+    startDate,
+    employee.calculation_method
+  );
+
   const attendance = await prisma.attendance.findMany({
     where: {
       emp_id,
@@ -1340,15 +1553,33 @@ async function calculatePayroll(emp_id, month, year) {
   // Calculate working days for payment (Present + PaidLeave + Sundays)
   const payableDays = daysPresent + paidLeaves + sundays + paidHolidays;
 
-  // Calculate earnings
+  // Calculate earnings — proration depends on active calculation method
+  // First pass: compute Basic (fixed amounts only)
+  let basic_monthly = 0;
+  salaryStructure.forEach(item => {
+    if (item.pay_head_type === 'Earning' && item.pay_head_name.toLowerCase().includes('basic') && !item.is_percentage) {
+      basic_monthly += parseFloat(item.amount);
+    }
+  });
+
   let basic_earned = 0;
   let hra_earned = 0;
   let other_earnings = 0;
 
   salaryStructure.forEach(item => {
     if (item.pay_head_type === 'Earning') {
-      const monthlyAmount = parseFloat(item.amount);
-      const earnedAmount = (monthlyAmount / daysInMonth) * payableDays;
+      let monthlyAmount;
+      if (item.is_percentage && parseFloat(item.percentage || 0) > 0) {
+        // Percentage-based: compute against basic_monthly
+        monthlyAmount = (basic_monthly * parseFloat(item.percentage)) / 100;
+      } else {
+        monthlyAmount = parseFloat(item.amount);
+      }
+
+      // Monthly method: pay full amount regardless of attendance; Daily: prorate
+      const earnedAmount = activeMethod === 'Monthly'
+        ? monthlyAmount
+        : (monthlyAmount / daysInMonth) * payableDays;
 
       if (item.pay_head_name.toLowerCase().includes('basic')) {
         basic_earned += earnedAmount;
@@ -1401,7 +1632,8 @@ async function calculatePayroll(emp_id, month, year) {
     TOTAL_DAYS: daysInMonth,
     ABSENT_DAYS: daysAbsent,
     GROSS_EARNINGS: gross_earnings,
-    PROFESSIONAL_TAX: pt_deduction
+    PROFESSIONAL_TAX: pt_deduction,
+    GENDER: employee.gender || ''
   };
   salaryStructure.forEach(item => {
     const key = item.pay_head_name.toUpperCase().replace(/\s+/g, '_');
@@ -1417,14 +1649,20 @@ async function calculatePayroll(emp_id, month, year) {
   let rule_earnings = 0;
   let rule_deductions = 0;
   const _rules_breakdown = activeRules.map(rule => {
-    const amount = evaluateExpression(rule.expression_text, ruleVars);
+    // Check condition — if defined and evaluates false, skip this rule
+    const conditionMet = evaluateCondition(rule.condition_expression, ruleVars);
+    const amount = conditionMet ? evaluateExpression(rule.expression_text, ruleVars) : 0;
     const headType = rule.targetPayHead?.head_type || 'Earning';
-    if (headType === 'Deduction') rule_deductions += amount;
-    else rule_earnings += amount;
+    if (conditionMet) {
+      if (headType === 'Deduction') rule_deductions += amount;
+      else rule_earnings += amount;
+    }
     return {
       rule_name: rule.rule_name,
       target_head: rule.targetPayHead?.head_name || null,
       expression: rule.expression_text,
+      condition: rule.condition_expression || null,
+      condition_met: conditionMet,
       amount,
       type: headType
     };
@@ -1432,12 +1670,27 @@ async function calculatePayroll(emp_id, month, year) {
 
   const total_deductions = pf_deduction + esic_deduction + pt_deduction + other_deductions + rule_deductions;
   const final_gross = gross_earnings + rule_earnings;
-  const net_payable = final_gross - total_deductions;
+
+  // CTC cap enforcement: if annual_ctc is set, gross must not exceed monthly CTC limit
+  const annualCtc = employee.annual_ctc ? parseFloat(employee.annual_ctc) : null;
+  const monthlyCtcCap = annualCtc ? annualCtc / 12 : null;
+  let ctc_capped = false;
+  let capped_gross = final_gross;
+  if (monthlyCtcCap !== null && final_gross > monthlyCtcCap) {
+    capped_gross = monthlyCtcCap;
+    ctc_capped = true;
+  }
+
+  const net_payable = capped_gross - total_deductions;
 
   return {
     emp_id,
     month,
     year,
+    calculation_method: activeMethod,
+    annual_ctc: annualCtc,
+    monthly_ctc_cap: monthlyCtcCap,
+    ctc_capped,
     days_in_month: daysInMonth,
     days_present: daysPresent,
     days_absent: daysAbsent,
@@ -1446,13 +1699,16 @@ async function calculatePayroll(emp_id, month, year) {
     basic_earned,
     hra_earned,
     other_earnings: other_earnings + rule_earnings,
-    gross_earnings: final_gross,
+    gross_earnings: capped_gross,
     pf_deduction,
     esic_deduction,
     pt_deduction,
     other_deductions: other_deductions + rule_deductions,
     total_deductions,
     net_payable,
+    // Annual projections (current month extrapolated)
+    annual_gross_projection: Math.round(capped_gross * 12 * 100) / 100,
+    annual_net_projection: Math.round(net_payable * 12 * 100) / 100,
     status: 'Draft',
     // Not stored in DB — stripped before insert/update:
     _rules_breakdown
@@ -1472,7 +1728,16 @@ app.post('/api/payroll/calculate', async (req, res) => {
     }
 
     const payrollData = await calculatePayroll(emp_id, month, year);
-    const { _rules_breakdown, ...dbPayrollData } = payrollData;
+    const {
+      _rules_breakdown,
+      calculation_method: _cm,
+      annual_ctc: _actc,
+      monthly_ctc_cap: _cap,
+      ctc_capped: _ctcCapped,
+      annual_gross_projection: _agp,
+      annual_net_projection: _anp,
+      ...dbPayrollData
+    } = payrollData;
 
     if (existing) {
       // Update existing
@@ -1480,11 +1745,29 @@ app.post('/api/payroll/calculate', async (req, res) => {
         where: { payroll_id: existing.payroll_id },
         data: dbPayrollData
       });
-      res.json({ ...updated, rules_breakdown: _rules_breakdown });
+      res.json({
+        ...updated,
+        calculation_method: payrollData.calculation_method,
+        annual_ctc: payrollData.annual_ctc,
+        monthly_ctc_cap: payrollData.monthly_ctc_cap,
+        ctc_capped: payrollData.ctc_capped,
+        annual_gross_projection: payrollData.annual_gross_projection,
+        annual_net_projection: payrollData.annual_net_projection,
+        rules_breakdown: _rules_breakdown
+      });
     } else {
       // Create new
       const payroll = await prisma.payroll.create({ data: dbPayrollData });
-      res.status(201).json({ ...payroll, rules_breakdown: _rules_breakdown });
+      res.status(201).json({
+        ...payroll,
+        calculation_method: payrollData.calculation_method,
+        annual_ctc: payrollData.annual_ctc,
+        monthly_ctc_cap: payrollData.monthly_ctc_cap,
+        ctc_capped: payrollData.ctc_capped,
+        annual_gross_projection: payrollData.annual_gross_projection,
+        annual_net_projection: payrollData.annual_net_projection,
+        rules_breakdown: _rules_breakdown
+      });
     }
   } catch (err) {
     res.status(500).json({ error: err.message });
