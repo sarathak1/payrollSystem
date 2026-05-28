@@ -9,6 +9,7 @@ datasource db {
 model GroupCompany {
   g_cid          String       @id @db.VarChar(9)
   g_company_name String       @db.VarChar(30)
+  is_active      Boolean      @default(true)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -31,6 +32,7 @@ model SubCompany {
   emp_prefix     String?      @db.VarChar(4)
   emp_suffix     String?      @db.VarChar(4)
   emp_id_start   Int?
+  is_active      Boolean      @default(true)
 
   groupCompany   GroupCompany @relation(fields: [g_cid], references: [g_cid], onDelete: Cascade)
   branches       Branch[]   @relation("SubCompanyBranches")
@@ -39,14 +41,17 @@ model SubCompany {
   payHeads       PayHead[]
   leaveTypes     LeaveType[]
   payrollRules   PayrollRule[]
+  payrollMethods PayrollMethod[]
+  reimbursementPolicies ReimbursementPolicy[]
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 }
 
 model Branch {
-  brn_id      Int    @id @default(autoincrement())
+  brn_id      String @id @db.VarChar(9)
   branch_name String @db.VarChar(40)
   s_cid       String @db.VarChar(10)
+  is_active   Boolean @default(true)
 
   // Relations
   subCompany SubCompany @relation("SubCompanyBranches", fields: [s_cid], references: [s_cmp_id], onDelete: Cascade)
@@ -56,12 +61,15 @@ model Branch {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([branch_name, s_cid])
   @@map("branches")
 }
 
 model Department {
-  dept_id   Int    @id @default(autoincrement())
-  dept_name String @db.VarChar(40)
+  dept_id    String @id @db.VarChar(9)
+  dept_code  String @unique @db.VarChar(9)
+  dept_name  String @db.VarChar(60)
+  is_active  Boolean @default(true)
 
   // Relations
   designations Designation[]
@@ -70,13 +78,16 @@ model Department {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([dept_name])
   @@map("departments")
 }
 
 model Designation {
-  desig_id   Int    @id @default(autoincrement())
-  desig_name String @db.VarChar(40)
-  dept_id    Int
+  desig_id   String @id @db.VarChar(9)
+  desig_code String @unique @db.VarChar(9)
+  desig_name String @db.VarChar(60)
+  dept_id    String @db.VarChar(9)
+  is_active  Boolean @default(true)
 
   // Relations
   department Department @relation(fields: [dept_id], references: [dept_id], onDelete: Cascade)
@@ -85,16 +96,19 @@ model Designation {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@map("designations")
+@@map("designations")
 }
 
 model ShiftTiming {
-  shift_id            Int     @id @default(autoincrement())
-  shift_name          String  @db.VarChar(40)
-  start_time          DateTime @db.Time
-  end_time            DateTime @db.Time
-  min_hrs_half_day    Float
-  min_hrs_full_day    Float
+  shift_id              String @id @db.VarChar(9)
+  shift_code            String @unique @db.VarChar(9)
+  shift_name            String @db.VarChar(40)
+  start_time            DateTime @db.Time
+  end_time              DateTime @db.Time
+  min_hrs_half_day      Float
+  min_hrs_full_day      Float
+  late_allowed_minutes  Int?    @default(0)
+  is_active             Boolean @default(true)
 
   // Relations
   employees Employee[]
@@ -105,14 +119,59 @@ model ShiftTiming {
   @@map("shift_timings")
 }
 
+model PayrollMethod {
+  method_id       Int      @id @default(autoincrement())
+  method_code     String   @unique @db.VarChar(9)
+  method_name     String   @db.VarChar(80)
+  method_type     String   @db.VarChar(20) // Fixed, Percentage, Formula, Slab, Prorata
+  wef             DateTime @db.Date // With Effect From
+  is_active       Boolean  @default(true)
+  is_locked       Boolean  @default(false) // WEF methods are immutable
+  s_cid           String?  @db.VarChar(10)
+
+  // Relations
+  subCompany SubCompany? @relation(fields: [s_cid], references: [s_cmp_id], onDelete: SetNull)
+  payHeads   PayrollMethodPayHead[]
+  employees  EmployeePayrollMethod[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("payroll_methods")
+}
+
+model PayrollMethodPayHead {
+  id             Int      @id @default(autoincrement())
+  method_id      Int
+  pay_id         Int
+  sequence_order Int      @default(0)
+  display_label  String?  @db.VarChar(40)
+
+  // Relations
+  method         PayrollMethod @relation(fields: [method_id], references: [method_id], onDelete: Cascade)
+  payHead        PayHead       @relation(fields: [pay_id], references: [pay_id], onDelete: Cascade)
+
+  @@unique([method_id, pay_id])
+  @@map("payroll_method_pay_heads")
+}
+
 model PayHead {
-  pay_id     Int    @id @default(autoincrement())
-  head_name  String @db.VarChar(40)
-  head_type  String // Income, Deduction, Reimbursement
+  pay_id     Int     @id @default(autoincrement())
+  head_code  String  @unique @db.VarChar(9)
+  head_name  String  @db.VarChar(40)
+  head_type  String // Income (Earning), Deduction, Reimbursement
   s_cid      String? @db.VarChar(10)
   calculation_method String? @db.VarChar(20) // Fixed, Percentage, Formula, Slab, Prorata
   formula_expression String? @db.Text
+  slab_json String? @db.Text
   depends_on_pay_id  Int?
+  percentage_value Decimal? @db.Decimal(5,2)
+  max_cap Decimal? @db.Decimal(10,2)
+  is_esic_applicable Boolean @default(false)
+  is_pf_applicable Boolean @default(false)
+  is_ctc_based Boolean @default(false)
+  is_gross_based Boolean @default(false)
+  is_manual_entry Boolean @default(false)
   display_order      Int      @default(0)
   is_active          Boolean  @default(true)
 
@@ -120,6 +179,7 @@ model PayHead {
   dependents PayHead[] @relation("PayHeadDependency")
   subCompany SubCompany? @relation(fields: [s_cid], references: [s_cmp_id], onDelete: SetNull)
   targetRules PayrollRule[] @relation("RuleTargetPayHead")
+  methodLinks PayrollMethodPayHead[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -131,12 +191,13 @@ model Employee {
   emp_id                String   @id @db.VarChar(9)
   pan                   String   @unique @db.VarChar(10)
   aadhar_no             String   @unique @db.VarChar(16)
-  gender                String?  @db.VarChar(12)
+  gender_id             Int?
+  state_id              Int?
   s_cid                 String   @db.VarChar(10)
-  brn_id                Int?
-  dept_id               Int?
-  desig_id              Int?
-  shift_id              Int?
+  brn_id                String?  @db.VarChar(9)
+  dept_id               String?  @db.VarChar(9)
+  desig_id              String?  @db.VarChar(9)
+  shift_id              String?  @db.VarChar(9)
   reporting_to          String?  @db.VarChar(9)
   pf_applicable         Boolean  @default(false)
   uan                   String?  @db.VarChar(20)
@@ -148,24 +209,27 @@ model Employee {
   payroll_start_date    DateTime @db.Date
   calculation_method    String   @db.VarChar(10)
   annual_ctc            Decimal? @db.Decimal(14,2)
-  bank_name             String
-  ifsc                  String
+  bank_name             String?
+  ifsc                  String?
   account_number        String   @unique
   mobile                String   @unique
-  emergency_contact     String
+  emergency_contact     String?
 
-  // Relations
+  // Relations — gender/state need explicit named relations to avoid FK name collision
   subCompany    SubCompany @relation("SubCompanyEmployees", fields: [s_cid], references: [s_cmp_id], onDelete: Cascade)
   branch        Branch?     @relation(fields: [brn_id], references: [brn_id], onDelete: SetNull)
   department    Department? @relation(fields: [dept_id], references: [dept_id], onDelete: SetNull)
   designation   Designation? @relation(fields: [desig_id], references: [desig_id], onDelete: SetNull)
   shift         ShiftTiming? @relation(fields: [shift_id], references: [shift_id], onDelete: SetNull)
+  gender        Gender?    @relation("EmployeeGender", fields: [gender_id], references: [gender_id], onDelete: SetNull)
+  state         State?     @relation("EmployeeState", fields: [state_id], references: [state_id], onDelete: SetNull)
   reportsTo     Employee?   @relation("EmployeeReportsTo", fields: [reporting_to], references: [emp_id])
   reports       Employee[]  @relation("EmployeeReportsTo")
   attendanceRecords Attendance[]
   salaryStructure   SalaryStructure[]
   payrollMethods    EmployeePayrollMethod[]
   payrollRecords    Payroll[]
+  reimbursements    Reimbursement[]
   leaveBalances     EmployeeLeaveBalance[]
   leaveRequests     LeaveRequest[]
 
@@ -174,13 +238,16 @@ model Employee {
 }
 
 model EmployeePayrollMethod {
-  method_id           Int      @id @default(autoincrement())
-  emp_id              String   @db.VarChar(9)
-  calculation_method  String   @db.VarChar(20)
-  effective_from      DateTime @db.Date
-  effective_to        DateTime? @db.Date
+  id              Int       @id @default(autoincrement())
+  emp_id          String    @db.VarChar(9)
+  method_id       Int
+  effective_from  DateTime  @db.Date
+  effective_to    DateTime? @db.Date
+  is_ctc_based    Boolean   @default(false)
+  annual_ctc      Decimal?  @db.Decimal(14,2)
 
-  employee            Employee @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
+  employee        Employee      @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
+  method          PayrollMethod @relation(fields: [method_id], references: [method_id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -294,7 +361,7 @@ model AppUser {
   role_id       Int
   g_cid         String?  @db.VarChar(9)
   s_cid         String?  @db.VarChar(10)
-  brn_id        Int?
+  brn_id        String?  @db.VarChar(9)
   is_active     Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -370,6 +437,7 @@ model Holiday {
   holiday_date    DateTime @db.Date
   holiday_name    String   @db.VarChar(80)
   is_paid         Boolean  @default(true)
+  is_active       Boolean  @default(true)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -407,4 +475,73 @@ model AppSetting {
   updatedAt        DateTime @updatedAt
 
   @@map("app_settings")
+}
+
+model Gender {
+  gender_id   Int     @id @default(autoincrement())
+  gender_code String  @unique @db.VarChar(9)
+  gender_name String  @db.VarChar(20)
+  is_active   Boolean @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  employees   Employee[]   @relation("EmployeeGender")
+
+  @@map("genders")
+}
+
+model State {
+  state_id   Int     @id @default(autoincrement())
+  state_code String  @unique @db.VarChar(9)
+  state_name String  @db.VarChar(60)
+  country    String  @db.VarChar(40)
+  is_active  Boolean @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  employees  Employee[]  @relation("EmployeeState")
+
+  @@map("states")
+}
+
+model ReimbursementPolicy {
+  policy_id        Int      @id @default(autoincrement())
+  policy_code      String   @unique @db.VarChar(9)
+  policy_name      String   @db.VarChar(80)
+  rate_per_unit    Decimal  @db.Decimal(10, 2)
+  unit             String   @db.VarChar(20) // km, day, item, etc.
+  max_per_month    Decimal? @db.Decimal(10, 2)
+  requires_approval Boolean  @default(true)
+  s_cid            String?  @db.VarChar(10)
+  is_active        Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  subCompany       SubCompany? @relation(fields: [s_cid], references: [s_cmp_id], onDelete: SetNull)
+  reimbursements   Reimbursement[]
+
+  @@map("reimbursement_policies")
+}
+
+model Reimbursement {
+  reimb_id         Int      @id @default(autoincrement())
+  emp_id           String   @db.VarChar(9)
+  policy_id        Int
+  quantity         Decimal  @db.Decimal(10, 2)
+  amount           Decimal  @db.Decimal(10, 2)
+  month            Int      // 1-12
+  year             Int
+  status           String   @db.VarChar(20) // Pending, Approved, Paid
+  approved_by      String?  @db.VarChar(9)
+  approved_at      DateTime?
+  remarks          String?  @db.Text
+
+  employee         Employee             @relation(fields: [emp_id], references: [emp_id], onDelete: Cascade)
+  policy           ReimbursementPolicy  @relation(fields: [policy_id], references: [policy_id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([emp_id, policy_id, month, year])
+  @@map("reimbursements")
 }

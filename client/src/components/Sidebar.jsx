@@ -8,7 +8,9 @@ import {
   Settings, 
   ChevronLeft,
   ChevronRight,
-  LogOut
+  LogOut,
+  Wrench,
+  FileText
 } from 'lucide-react'
 
 export default function Sidebar({ collapsed, onToggle, onLogout }) {
@@ -20,6 +22,9 @@ export default function Sidebar({ collapsed, onToggle, onLogout }) {
     { path: '/employees', label: 'Employees', icon: Users },
     { path: '/attendance', label: 'Attendance', icon: Calendar },
     { path: '/payroll', label: 'Payroll', icon: DollarSign },
+    { path: '/payroll-methods', label: 'Method Setup', icon: Wrench },
+    { path: '/pay-heads-config', label: 'Pay Head Config', icon: FileText },
+    { path: '/employee-payroll', label: 'Employee Payroll', icon: Users },
     { path: '/settings', label: 'Settings', icon: Settings },
   ]
 

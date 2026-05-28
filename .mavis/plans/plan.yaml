@@ -1,0 +1,295 @@
+﻿version: 1
+plan:
+  name: "Jainam CRM Phases 1-4 Master Data Refactor"
+  max_concurrency: 4
+  max_consecutive_failures: 2
+  max_cycles: 15
+
+tasks:
+  - id: phase1-db-schema
+    title: "Phase 1 - Prisma schema: is_active flags, auto-IDs, unique constraints, Gender+State models"
+    prompt: |
+      You are implementing Phase 1 of the Jainam CRM master-data refactor.
+
+      PROJECT ROOT: D:\sarthak\freelance\Jainam
+      FILE TO EDIT: D:\sarthak\freelance\Jainam\prisma\schema.prisma
+
+      EXISTING SCHEMA (current state):
+      The current schema.prisma has these models: GroupCompany, SubCompany, Branch, Department,
+      Designation, ShiftTiming, PayHead, Employee, EmployeePayrollMethod, Attendance,
+      SalaryStructure, Payroll, Role, AppUser, LeaveType, EmployeeLeaveBalance,
+      LeaveRequest, Holiday, PayrollRule, AppSetting.
+
+      CHANGES REQUIRED (apply ALL of the following):
+
+      1. SUB-COMPANY: Add is_active Boolean @default(true).
+
+      2. BRANCH: Change brn_id from Int @id @default(autoincrement()) to String @id @db.VarChar(9). Add is_active Boolean @default(true). Add unique constraint on (branch_name, s_cid) using @@unique([branch_name, s_cid]).
+
+      3. DEPARTMENT: Change dept_id from Int @id @default(autoincrement()) to String @id @db.VarChar(9). Add dept_code String @unique @db.VarChar(9). Add is_active Boolean @default(true). Change dept_name from @db.VarChar(40) to @db.VarChar(60). Add @@unique([dept_name]).
+
+      4. DESIGNATION: Change desig_id from Int @id @default(autoincrement()) to String @id @db.VarChar(9). Add desig_code String @unique @db.VarChar(9). Add is_active Boolean @default(true). Change desig_name from @db.VarChar(40) to @db.VarChar(60). dept_id becomes String @db.VarChar(9).
+
+      5. SHIFT TIMING: Change shift_id from Int @id @default(autoincrement()) to String @id @db.VarChar(9). Add shift_code String @unique @db.VarChar(9). Add is_active Boolean @default(true). Add late_allowed_minutes Int? @default(0).
+
+      6. PAY HEAD: Keep pay_id as Int @default(autoincrement()). Add head_code String @unique @db.VarChar(9). Add is_active Boolean @default(true).
+
+      7. NEW MODEL - Gender:
+         model Gender {
+           gender_id  Int     @id @default(autoincrement())
+           gender_code String @unique @db.VarChar(9)
+           gender_name String @db.VarChar(20)
+           is_active  Boolean @default(true)
+           createdAt  DateTime @default(now())
+           updatedAt  DateTime @updatedAt
+           @@map("genders")
+         }
+
+      8. NEW MODEL - State:
+         model State {
+           state_id   Int     @id @default(autoincrement())
+           state_code String  @unique @db.VarChar(9)
+           state_name String  @db.VarChar(60)
+           country    String  @db.VarChar(40)
+           is_active  Boolean @default(true)
+           createdAt  DateTime @default(now())
+           updatedAt  DateTime @updatedAt
+           @@map("states")
+         }
+
+      9. EMPLOYEE: Change gender from String? to gender_id Int? (relation to Gender). Add state_id Int? (relation to State).
+
+      IMPORTANT RULES:
+      - When changing an @id field type from Int to String, update all foreign key fields that reference the changed ID.
+      - For Designation: dept_id changes from Int to String @db.VarChar(9).
+      - After ALL schema changes, run: npx prisma migrate dev --name add_master_active_flags_and_codes
+      - If migrate causes issues with existing data, use: npx prisma db push --accept-data-loss instead.
+      - Report the exact command run, any warnings, and the final schema state.
+
+    assigned_to: coder
+    verified_by: verifier
+    verify_prompt: |
+      Read the file D:\sarthak\freelance\Jainam\prisma\schema.prisma (after developer completes).
+      Independently verify ALL of the following:
+      1. SubCompany has is_active Boolean @default(true)
+      2. Branch: brn_id is String @id @db.VarChar(9), has is_active, has @@unique([branch_name, s_cid])
+      3. Department: dept_id is String @id @db.VarChar(9), has dept_code String @unique @db.VarChar(9), has is_active, dept_name is @db.VarChar(60), has @@unique([dept_name])
+      4. Designation: desig_id is String @id @db.VarChar(9), has desig_code String @unique @db.VarChar(9), has is_active, desig_name is @db.VarChar(60), dept_id is String @db.VarChar(9)
+      5. ShiftTiming: shift_id is String @id @db.VarChar(9), has shift_code String @unique @db.VarChar(9), has is_active, has late_allowed_minutes Int? @default(0)
+      6. PayHead: has head_code String @unique @db.VarChar(9), has is_active
+      7. Gender model exists with all specified fields
+      8. State model exists with all specified fields
+      9. Employee: has gender_id Int? (FK to Gender) and state_id Int? (FK to State)
+      PASS only if all 9 checks pass. FAIL with numbered list if any are missing.
+    timeout_ms: 1800000
+
+  - id: phase2-backend-api
+    title: "Phase 2 - Backend API: toggle-active, uniqueness checks, auto-ID, remove hard delete"
+    prompt: |
+      You are implementing Phase 2 of the Jainam CRM master-data refactor.
+
+      PROJECT ROOT: D:\sarthak\freelance\Jainam
+      FILE TO EDIT: D:\sarthak\freelance\Jainam\index.js
+
+      The current index.js is a large Express.js file with all API routes inline.
+      All API changes below are to index.js only. Prisma is already imported as `prisma` at the top.
+
+      RULES FOR ALL CHANGES:
+      - NEVER delete a record hard - always use soft-delete (set is_active=false) or return an error
+      - Add uniqueness validation before any INSERT
+      - Auto-generate codes on POST when ID is not provided
+      - Hide inactive records by default in GET (add ?include_inactive=true to override)
+
+      DETAILED CHANGES:
+
+      A. REMOVE all app.delete() routes for: sub-companies, branches, departments, designations, shift-timings, pay-heads.
+
+      B. ADD toggle-active endpoints (PUT routes):
+
+      - PUT /api/sub-companies/:scid/toggle-active - sets is_active to opposite, returns { is_active, message }
+      - PUT /api/branches/:brn_id/toggle-active - sets is_active to opposite, returns { is_active, message }
+      - PUT /api/departments/:dept_id/toggle-active - sets is_active to opposite
+      - PUT /api/designations/:desig_id/toggle-active - sets is_active to opposite
+      - PUT /api/shift-timings/:shift_id/toggle-active - sets is_active to opposite
+      - PUT /api/pay-heads/:pay_id/toggle-active - sets is_active to opposite
+
+      C. ADD uniqueness checks before POST and auto-generate IDs:
+
+      - SubCompany POST: check if same s_company_name exists for same g_cid (return 409 if found). Auto-generate s_cmp_id if not provided: "SUB-" + zero-padded 4-digit sequential number. Store counter in AppSetting with key "subcompany_seq".
+
+      - Branch POST: check if same branch_name exists for same s_cid (case-insensitive, return 409). Auto-generate brn_id: "BR-" + zero-padded 4-digit. Store counter in AppSetting with key "branch_seq".
+
+      - Department POST: check if dept_name exists (case-insensitive, return 409). Auto-generate dept_id and dept_code: "DEPT-" + zero-padded 4-digit. Store counter in AppSetting with key "dept_seq".
+
+      - Designation POST: check if desig_name exists for same dept_id (case-insensitive, return 409). Auto-generate desig_id and desig_code: "DESG-" + zero-padded 4-digit. Store counter in AppSetting with key "desig_seq".
+
+      - ShiftTiming POST: check if shift_name exists (case-insensitive, return 409). Auto-generate shift_id and shift_code: "SHFT-" + zero-padded 4-digit. Store counter in AppSetting with key "shift_seq". Accept late_allowed_minutes in body (defaults to 0).
+
+      - PayHead POST: auto-generate head_code based on type: "E" + zero-padded 3-digit for Earning, "D" + for Deduction, "R" + for Reimbursement. Use separate AppSetting keys: "payhead_earn_seq", "payhead_ded_seq", "payhead_reimb_seq".
+
+      D. UPDATE all GET /api/* routes to filter out inactive by default:
+      - GET /api/sub-companies: add .where({ is_active: true }) unless ?include_inactive=true
+      - GET /api/branches: add .where({ is_active: true }) unless ?include_inactive=true
+      - GET /api/departments: add .where({ is_active: true }) unless ?include_inactive=true
+      - GET /api/designations: add .where({ is_active: true }) unless ?include_inactive=true
+      - GET /api/shift-timings: add .where({ is_active: true }) unless ?include_inactive=true
+
+      E. ADD uniqueness-check endpoints:
+      - GET /api/sub-companies/check?name=<name>&gcid=<gcid> - returns { exists: true/false }
+      - GET /api/branches/check?name=<name>&scid=<scid> - returns { exists: true/false }
+      - GET /api/departments/check?name=<name> - returns { exists: true/false }
+      - GET /api/designations/check?name=<name>&deptid=<deptid> - returns { exists: true/false }
+      - GET /api/shift-timings/check?name=<name> - returns { exists: true/false }
+      - GET /api/pay-heads/check?name=<name> - returns { exists: true/false }
+
+      F. ADD Gender and State seed API:
+      - POST /api/genders/seed - seeds Gender table with: (GEN-M, Male), (GEN-F, Female), (GEN-O, Others). Skips if already seeded.
+      - POST /api/states/seed - seeds State table with all Indian states. Set all is_active=true, country="India".
+      - GET /api/genders - returns all genders
+      - GET /api/states - returns all states
+
+      G. UPDATE ShiftTiming POST and PUT to accept late_allowed_minutes.
+
+      H. Employee: update POST to accept gender_id (Int) and state_id (Int) and store them.
+
+      IMPORTANT: This task depends on Phase 1 (DB schema) being complete. If the schema file has NOT been updated yet, write a deliverable.md noting "Blocked: waiting for Phase 1 schema changes" and exit. If schema is already updated, proceed with all API changes.
+
+    assigned_to: coder
+    depends_on: [phase1-db-schema]
+    verified_by: verifier
+    verify_prompt: |
+      Read D:\sarthak\freelance\Jainam\index.js (after developer completes).
+      Independently verify ALL of the following by searching the file:
+      1. NO app.delete() routes exist for: sub-companies, branches, departments, designations, shift-timings, pay-heads (hard delete is removed)
+      2. PUT /api/sub-companies/:scid/toggle-active exists
+      3. PUT /api/branches/:brn_id/toggle-active exists
+      4. PUT /api/departments/:dept_id/toggle-active exists
+      5. PUT /api/shift-timings/:shift_id/toggle-active exists
+      6. PUT /api/pay-heads/:pay_id/toggle-active exists
+      7. All POST masters have uniqueness checks before insert
+      8. All auto-ID generation logic exists (SUB-, BR-, DEPT-, DESG-, SHFT-, E/D/R- prefixes)
+      9. All GET list endpoints filter by is_active unless include_inactive=true
+      10. GET /api/departments/check?name=... endpoint exists
+      11. GET /api/branches/check?name=...&scid=... endpoint exists
+      12. POST /api/genders/seed exists
+      13. POST /api/states/seed exists
+      14. ShiftTiming accepts and stores late_allowed_minutes
+      PASS only if ALL 14 checks pass. FAIL with numbered list if any are missing.
+    timeout_ms: 2400000
+
+  - id: phase3-frontend
+    title: "Phase 3 - Frontend: remove delete, add filters, AM/PM shift picker, active/inactive toggle UI"
+    prompt: |
+      You are implementing Phase 3 of the Jainam CRM master-data refactor.
+
+      PROJECT ROOT: D:\sarthak\freelance\Jainam\client
+      MAIN FILE TO EDIT: D:\sarthak\freelance\Jainam\client\src\pages\MastersSetup.jsx
+      ALSO EDIT: D:\sarthak\freelance\Jainam\client\src\pages\SubCompanies.jsx
+      ALSO EDIT: D:\sarthak\freelance\Jainam\client\src\pages\Branches.jsx
+
+      READ FIRST: Read all three files before making any changes.
+
+      CHANGE 1 - MastersSetup.jsx:
+      a) REMOVE all delete x buttons from all 4 master sections (Departments, Designations, Shifts, PayHeads).
+      b) REMOVE ConfirmDialog import and usage.
+      c) REMOVE deleteDepartment, deleteDesignation, deleteShift, deletePayHead functions.
+      d) REMOVE handleConfirmDelete function.
+      e) REMOVE confirmDelete state and all references to it.
+      f) ADD an Active/Inactive toggle button to each list item. On click, call the toggle-active API endpoint and update local state.
+      g) ADD filter/search input to each section - filters list in real-time (case-insensitive, client-side filter on the name).
+      h) ADD Late Allowed (min) display column to ShiftTimings list item (show s.late_allowed_minutes || 0).
+      i) ADD PayHead head_code display to PayHead list item (show "ID: {p.head_code}").
+      j) PayHead type selector: extend from 2 options to 3 - add "Reimbursement" as the 3rd option.
+      k) Change shift timing display from 24-hour to 12-hour AM/PM format (e.g., "09:00 AM" not "09:00").
+      l) Show inactive records greyed out with an Inactive badge.
+      m) When toggling inactive, show toast message: "Record marked as inactive" or "Record activated".
+
+      CHANGE 2 - SubCompanies.jsx:
+      a) REMOVE any inline DELETE button.
+      b) ADD search/filter input above the list.
+      c) Filter displayed list based on filter text (case-insensitive match on company name).
+      d) ADD active/inactive toggle: each list item shows an Active/Inactive button. Call PUT /api/sub-companies/:scid/toggle-active.
+      e) Add uniqueness check on name input: call GET /api/sub-companies/check?name=<name>&gcid=<selected_gcid>. If exists, show inline error.
+      f) Show greyed-out styling for inactive records.
+      g) Auto-generate s_cmp_id server-side - remove the scid input field from the form (user only enters name, group is selected).
+
+      CHANGE 3 - Branches.jsx:
+      a) ADD search/filter input above the branch list.
+      b) Filter displayed list based on filter text.
+      c) ADD active/inactive toggle per list item (PUT /api/branches/:brn_id/toggle-active).
+      d) On branch_name input, call GET /api/branches/check?name=<name>&scid=<selected_scid>. If exists, show inline error.
+      e) API generates brn_id automatically - remove any manual ID input from the form.
+
+      IMPORTANT NOTES:
+      - Use the existing Toast component (import { useToast } from '../components/Toast') for success/error messages.
+      - DO NOT add any delete buttons anywhere. The word "delete" should not appear in any form or list item in the frontend.
+      - Preserve all existing styling classes.
+
+    assigned_to: coder
+    depends_on: [phase2-backend-api]
+    verified_by: verifier
+    verify_prompt: |
+      Read all three files after developer completes: MastersSetup.jsx, SubCompanies.jsx, Branches.jsx.
+      Independently verify ALL of the following:
+      1. MastersSetup.jsx: The word "delete" or "Delete" or "x" button does NOT appear anywhere in the file (no delete functionality)
+      2. MastersSetup.jsx: ConfirmDialog is NOT imported or used
+      3. MastersSetup.jsx: has filter/search input added to each master section
+      4. MastersSetup.jsx: each list item has an Active/Inactive toggle button
+      5. MastersSetup.jsx: ShiftTimings section shows late_allowed_minutes
+      6. MastersSetup.jsx: PayHead section shows head_code and has 3 options (Earning, Deduction, Reimbursement)
+      7. MastersSetup.jsx: shift time displays in 12-hour AM/PM format (search for "AM" or "PM")
+      8. SubCompanies.jsx: has filter input for sub-companies list
+      9. SubCompanies.jsx: has active/inactive toggle button on list items
+      10. SubCompanies.jsx: scid/manual ID input is REMOVED from the form
+      11. SubCompanies.jsx: has uniqueness check on name (search for "check" in API call)
+      12. Branches.jsx: has filter input for branches list
+      13. Branches.jsx: has active/inactive toggle
+      14. Branches.jsx: no manual brn_id input in form
+      PASS only if ALL 14 checks pass. FAIL with numbered list of failures.
+    timeout_ms: 2400000
+
+  - id: phase4-seed-genders-states
+    title: "Phase 4 - Seed Gender and State master data and create migration docs"
+    prompt: |
+      You are implementing Phase 4 of the Jainam CRM master-data refactor.
+
+      This task runs AFTER Phase 2 (backend API) is complete, since it calls the seed API endpoints.
+
+      CHECK FIRST: Run this command to check if the seed endpoints exist:
+      Select-String -Path "D:\sarthak\freelance\Jainam\index.js" -Pattern "genders/seed"
+      If that returns nothing, Phase 2 API is not ready - write "Waiting for Phase 2" to deliverable.md and exit.
+
+      If the endpoints exist, then:
+
+      1. Create a seed script at: D:\sarthak\freelance\Jainam\scripts\seed-masters.js
+      The script should:
+      - Import axios or node-fetch to call the API
+      - Call POST http://localhost:3000/api/genders/seed
+      - Call POST http://localhost:3000/api/states/seed
+      - Print success/failure for each
+      - Handle errors gracefully
+
+      2. Create D:\sarthak\freelance\Jainam\scripts\MIGRATION.md explaining:
+      - The schema changed from Int IDs to String IDs for Branch, Department, Designation, ShiftTiming
+      - A manual migration is required: npx prisma migrate dev --name master_id_string_format
+      - After migration, run: node scripts/seed-masters.js to seed Gender and State data
+      - Gender and State are new tables - seed scripts work without migration for those
+
+      Report what was created.
+
+    assigned_to: coder
+    depends_on: [phase2-backend-api]
+    verified_by: verifier
+    verify_prompt: |
+      Check if scripts/seed-masters.js exists. If it does, verify it:
+      1. Makes a POST call to /api/genders/seed
+      2. Makes a POST call to /api/states/seed
+      3. Has proper error handling
+
+      Check if scripts/MIGRATION.md exists and explains:
+      1. The schema change from Int to String IDs
+      2. That prisma migrate dev is needed
+      3. How to run the seed script after migration
+
+      PASS if both files exist and are non-empty/complete. FAIL if either is missing or incomplete.
+    timeout_ms: 600000

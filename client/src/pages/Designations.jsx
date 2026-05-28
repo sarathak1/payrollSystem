@@ -3,8 +3,21 @@ import React, { useState, useEffect } from 'react'
 export default function Designations() {
   const [desigName, setDesigName] = useState('')
   const [deptId, setDeptId] = useState('')
+  const [desigIdInput, setDesigIdInput] = useState('')
+  const [desigIdDirty, setDesigIdDirty] = useState(false)
   const [list, setList] = useState([])
   const [departments, setDepartments] = useState([])
+
+  const getNextId = (items, key, prefix, pad) => {
+    const maxValue = items.reduce((max, item) => {
+      const raw = item?.[key]
+      if (typeof raw !== 'string' || !raw.startsWith(prefix)) return max
+      const parsed = parseInt(raw.slice(prefix.length), 10)
+      if (Number.isNaN(parsed)) return max
+      return Math.max(max, parsed)
+    }, 0)
+    return `${prefix}${String(maxValue + 1).padStart(pad, '0')}`
+  }
 
   useEffect(() => {
     fetch('/api/departments')
@@ -20,18 +33,24 @@ export default function Designations() {
       .catch(() => setList([]))
   }, [])
 
+  useEffect(() => {
+    if (!desigIdDirty) setDesigIdInput(getNextId(list, 'desig_id', 'DESG-', 4))
+  }, [list, desigIdDirty])
+
   const submit = async (e) => {
     e.preventDefault()
     const res = await fetch('/api/designations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ desig_name: desigName, dept_id: parseInt(deptId) })
+      body: JSON.stringify({ desig_id: desigIdInput.trim() || undefined, desig_name: desigName, dept_id: deptId })
     })
     if (res.ok) {
       const r = await res.json()
       setList(prev => [...prev, r])
       setDesigName('')
       setDeptId('')
+      setDesigIdInput('')
+      setDesigIdDirty(false)
     }
   }
 
@@ -39,6 +58,15 @@ export default function Designations() {
     <div className="card">
       <h3>Designations</h3>
       <form onSubmit={submit} className="form">
+        <input 
+          placeholder="Designation ID" 
+          value={desigIdInput} 
+          onChange={e => {
+            setDesigIdInput(e.target.value)
+            setDesigIdDirty(true)
+          }} 
+          required
+        />
         <input 
           placeholder="Designation Name" 
           value={desigName} 
@@ -58,7 +86,7 @@ export default function Designations() {
       <ul>
         {list.map((d) => (
           <li key={d.desig_id}>
-            {d.desig_name} - {d.department?.dept_name || 'N/A'}
+            {d.desig_id} - {d.desig_name} - {d.department?.dept_name || `Dept: ${d.dept_id} (missing)`}
           </li>
         ))}
       </ul>

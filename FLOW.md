@@ -1,99 +1,90 @@
-# FLOW.md — Payroll System Implementation Tracker
+# Jainam CRM — What We Did (May 27–28, 2026)
 
-## Session Context
-- **Date**: April 21, 2026
-- **Branch**: `main`
-- **Repo**: `sarathak1/payrollSystem`
-- **Baseline**: 9/9 Playwright E2E tests passing before this session began
-
----
-
-## Current Objectives (from `minutes.txt` backlog)
-
-1. **Manual employee ID entry** — allow override of auto-generated ID, but default to auto-generated based on SubCompany prefix + count
-2. **Effective-dated payroll methods per employee** — an employee can switch between `Monthly`, `Daily`, `CTC` etc. at different points in time; payroll calculation uses the method active for that month
+## Root Problem
+Prisma migrations (4 files created Jan–Apr 2026) were **never updated** as schema evolved.
+The migration SQL in `prisma/migrations/` and the code in `prisma/schema.prisma` diverged.
+Result: running `prisma migrate deploy` only applied init migration (INT IDs, no Gender/State/Payroll/etc.).
+The running app's DB (via Docker MySQL) was partially migrated through multiple manual ALTER commands applied over this session — a mess of PascalCase table names, missing columns, wrong FK types, and duplicate columns.
 
 ---
 
-## What Is Done
+## What We Tried
 
-### Schema & DB
-- [x] Added `EmployeePayrollMethod` model to `prisma/schema.prisma`
-  - Fields: `method_id`, `emp_id`, `calculation_method`, `effective_from`, `effective_to`, timestamps
-  - Unique constraint: `[emp_id, effective_from]`
-  - Cascade-delete relation to `Employee`
-- [x] Added `payrollMethods EmployeePayrollMethod[]` relation on `Employee` model
-- [x] DB synced via `npx prisma db push` (client regenerated v6.19.2)
-- [x] Manual migration SQL file created at `prisma/migrations/20260421120000_add_employee_payroll_methods/migration.sql`
+### Attempt 1: Patch Existing DB
+- Applied `20260528000000_add_genders_states_payroll_tables/migration.sql` (CREATE TABLE + ALTER statements)
+- Failed: FK constraint name `Employee_brn_id_fkey` already dropped by prior incomplete migrations → DROP FK threw "key doesn't exist"
+- Fix: removed DROP FK statements from script → partial success, some ALTERs applied
+- Discovered: branches, departments, designations, shift_timings had INT PKs but Employee FKs needed VARCHAR
+- Tried MODIFY to convert INT→VARCHAR → failed because FK constraints blocked it
+- Fix: wrote `convert_ids.sql` (drop FK, convert all, recreate FK) → **ERROR: AppUser table didn't exist** (was renamed to `app_users` by a prior migration)
 
-> **Note**: `prisma migrate dev` will fail with "drift detected" in this project. Always use `prisma db push` to sync the DB.
+### Attempt 2: Rename Tables
+- Renamed all PascalCase new tables to snake_case (Gender→genders, etc.)
+- Still blocked: INT vs VARCHAR mismatch on branches/Employee
 
-### Backend Helpers (index.js)
-- [x] `normalizeDateOnly(value)` — strips time component from a date
-- [x] `dayBefore(dateValue)` — returns date minus 1 day
-- [x] `normalizeEmployeeId(value)` — trims and uppercases an ID string
-- [x] `upsertEmployeePayrollMethodTx(tx, emp_id, calculation_method, effectiveFromInput)` — transactional upsert with effective-date gap-closing logic (closes prior record's `effective_to`, sets next record's effective boundary)
-- [x] `getEmployeePayrollMethodForDate(emp_id, forDateInput, fallbackMethod)` — resolves which `calculation_method` is active for a given date; falls back to `Employee.calculation_method`
-- [x] `generateEmployeeId()` — rewritten to be collision-safe (loop with offset up to 100,000)
+### Attempt 3: Delete & Recreate DB ✅ (SUCCESSFUL)
 
----
+**DB Reset:**
+```sql
+DROP DATABASE IF EXISTS payroll_db; CREATE DATABASE payroll_db;
+```
 
-## What Is In Progress
+**Applied 4 original migrations sequentially** (init + 3 patches), then the new migration SQL.
+- Result: 26 tables exist in DB, but schema mismatches Prisma — no gender_id, no emp_id on payroll, etc.
 
-### Backend API Routes (index.js) — **NEXT TO IMPLEMENT**
+**Critical insight**: The migration SQL file `20260528000000_add_genders_states_payroll_tables/migration.sql` was a **layered CREATE + ALTER** approach that partially failed. Better approach: **drop and rebuild all tables** so migration exactly matches Prisma schema.
 
-#### Employee POST `/api/employees`
-- [ ] Accept optional `emp_id` in request body (manual override)
-- [ ] Validate: ≤9 chars, alphanumeric, not already taken
-- [ ] If not provided: auto-generate via `generateEmployeeId(s_cid)`
-- [ ] After employee created, seed initial method history record via `upsertEmployeePayrollMethodTx` inside `prisma.$transaction`
+**Wrote comprehensive migration** that:
+1. Drops all tables in reverse dependency order
+2. Creates each table with correct column names/types/FKs matching Prisma schema
+3. Uses snake_case for existing tables (branches, departments, pay_heads, payroll, etc.) and PascalCase for new ones (Employee, PayrollMethod, GroupCompany, etc.) — matching what init migration created
+4. Includes all Phase 5 columns: gender_id, state_id in Employee; emp_id in payroll; s_cid in pay_heads; all new config fields
 
-#### Employee PUT `/api/employees/:emp_id`
-- [ ] On `calculation_method` change + optional `method_effective_from` date: call `upsertEmployeePayrollMethodTx` to add a new method history entry
+**Applied to fresh DB:**
+```sql
+docker exec payroll-mysql mysql -u root -prootpassword payroll_db < migration.sql
+```
 
-#### New: `GET /api/employees/:emp_id/payroll-methods`
-- [ ] Return all method records for employee (ordered by `effective_from` desc)
+✅ All 26 tables created. Schema matches Prisma.
 
-#### New: `POST /api/employees/:emp_id/payroll-methods`
-- [ ] Body: `{ calculation_method, effective_from }`
-- [ ] Calls `upsertEmployeePayrollMethodTx` in a transaction
-- [ ] Returns updated method list
+**Ran seed script:** ✅ All seeders passed (Gender, State, GroupCompany, SubCompany, Branch, Department, Designation, ShiftTiming).
 
 ---
 
-## What Is Pending
+## Remaining Issue: Prisma Client vs Schema Mismatch
 
-### Payroll Calculation (index.js — `calculatePayroll()`)
-- [ ] Replace `employee.calculation_method` with `getEmployeePayrollMethodForDate(emp_id, firstDayOfMonth, employee.calculation_method)`
-- [ ] Return `calculation_method: activeMethod` in the payroll breakdown response
+The `prisma/schema.prisma` still had two problems:
+1. `gender` and `state` scalar fields + relation fields → both generated → Prisma error
+2. FK constraint name collision: `Employee` referenced both `Gender` and `State` via `gender_id`/`state_id` — Prisma auto-generated `Employee__fkey` for both → duplicate constraint name error
 
-### Frontend — EmployeeSetup.jsx
-- [ ] Add optional manual `emp_id` input field (shows auto-generated preview, allows override)
+**Fix applied to schema.prisma:**
+- Removed the auto-generated `employees` relation fields from Gender/State models
+- Added explicit named relations: `gender @relation("EmployeeGender")` and `state @relation("EmployeeState")`
+- Added matching reverse relations on Gender/State: `employees Employee[] @relation("EmployeeGender")`
+- Made bank_name, ifsc, emergency_contact optional (String → String?)
 
-### Frontend — Employees.jsx
-- [ ] In employee edit modal: add "Payroll Method History" section
-  - Table of existing method records
-  - Form to add new `{ calculation_method, effective_from }` entry
-
-### Frontend — Payroll.jsx
-- [ ] Show active `calculation_method` used in the payroll breakdown display
-
-### E2E Tests
-- [ ] Test: create employee with manual ID → verify it's preserved
-- [ ] Test: assign multiple methods with effective dates → verify payroll uses correct method for each month
+Schema now validates ✅ → needs `prisma generate` to update client.
 
 ---
 
-## Later Backlog (not in current sprint)
-- CTC cap validation (warn if annual CTC exceeds declared limit)
-- Annual salary output / year-end summary
-- Enhanced formula engine for complex deduction rules
+## What Still Needs Doing
 
----
+1. **[DONE]**: Drop and recreate DB with comprehensive migration
+2. **[IN PROGRESS]**: Regenerate Prisma client after schema fix — blocked by `EPERM: operation not permitted` (file in use by running backend server)
+3. **[TODO]**: Restart backend, verify all API endpoints work correctly
+4. **[TODO]**: Run Playwright e2e tests — many will still fail due to e2e helper data.js passing `gender_id`/`state_id` as top-level fields, and frontend not loading (port 5173 instability)
 
-## Key Technical Notes
-- `prisma db push` is the correct DB sync command (not `migrate dev`)
-- Backend: Node/Express, Prisma ORM, MySQL (Docker container `payroll-mysql` at `127.0.0.1:3306`)
-- Frontend: React + Vite at `127.0.0.1:5174`
-- E2E: Playwright, run with `npm run e2e:headed`
-- Employee ID format: `{emp_prefix}{com_prefix}{zero-padded-count}{emp_suffix}`, max 9 chars
+### Key Files
+- `prisma/migrations/20260528000000_add_genders_states_payroll_tables/migration.sql` — comprehensive rebuild migration
+- `prisma/schema.prisma` — schema fix applied (named relations for gender/state, optional bank fields)
+- `index.js` — backend API code (gender/state use `gender_id`/`state_id` scalars — matches schema after fix)
+- `scripts/seed-masters.js` — seeder runs successfully on fresh DB
+- `tests/e2e/helpers/data.js` — still passes `gender_id` as top-level field, needs fix
+- `playwright.config.js` — baseURL 5173
+
+### Table Naming Convention (Critical)
+The init migration created a **hybrid** convention:
+- snake_case: `branches`, `departments`, `designations`, `shift_timings`, `pay_heads`, `attendance`, `salary_structure`, `payroll`, `employee_payroll_methods`, `reimbursement_policies`, `reimbursements`, `holidays`, `employee_leave_balances`, `leave_requests`, `leave_types`, `app_settings`, `genders`, `states`
+- PascalCase: `GroupCompany`, `SubCompany`, `Employee`, `PayrollMethod`, `PayrollMethodPayHead`, `PayrollRule`, `Role`, `AppUser`
+
+The comprehensive migration preserves this hybrid convention. The Prisma schema uses `@@map()` to bridge the gap.

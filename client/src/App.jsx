@@ -10,6 +10,9 @@ import Attendance from './pages/Attendance'
 import Payroll from './pages/Payroll'
 import Employees from './pages/Employees'
 import Settings from './pages/Settings'
+import PayrollMethodSetup from './pages/PayrollMethodSetup'
+import PayHeadConfig from './pages/PayHeadConfig'
+import EmployeePayroll from './pages/EmployeePayroll'
 import Layout from './components/Layout'
 import { ToastProvider } from './components/Toast'
 import './styles.css'
@@ -64,6 +67,24 @@ export default function App() {
           <Route path="/settings" element={
             <ProtectedRoute>
               <Layout><Settings /></Layout>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/payroll-methods" element={
+            <ProtectedRoute>
+              <Layout><PayrollMethodSetup /></Layout>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/pay-heads-config" element={
+            <ProtectedRoute>
+              <Layout><PayHeadConfig /></Layout>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/employee-payroll" element={
+            <ProtectedRoute>
+              <Layout><EmployeePayroll /></Layout>
             </ProtectedRoute>
           } />
 

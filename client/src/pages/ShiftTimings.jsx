@@ -2,11 +2,25 @@ import React, { useState, useEffect } from 'react'
 
 export default function ShiftTimings() {
   const [shiftName, setShiftName] = useState('')
+  const [shiftIdInput, setShiftIdInput] = useState('')
+  const [shiftIdDirty, setShiftIdDirty] = useState(false)
   const [startTime, setStartTime] = useState('')
   const [endTime, setEndTime] = useState('')
   const [minHrsHalfDay, setMinHrsHalfDay] = useState('')
   const [minHrsFullDay, setMinHrsFullDay] = useState('')
+  const [lateAllowedMinutes, setLateAllowedMinutes] = useState('')
   const [list, setList] = useState([])
+
+  const getNextId = (items, key, prefix, pad) => {
+    const maxValue = items.reduce((max, item) => {
+      const raw = item?.[key]
+      if (typeof raw !== 'string' || !raw.startsWith(prefix)) return max
+      const parsed = parseInt(raw.slice(prefix.length), 10)
+      if (Number.isNaN(parsed)) return max
+      return Math.max(max, parsed)
+    }, 0)
+    return `${prefix}${String(maxValue + 1).padStart(pad, '0')}`
+  }
 
   useEffect(() => {
     fetch('/api/shift-timings')
@@ -15,27 +29,36 @@ export default function ShiftTimings() {
       .catch(() => setList([]))
   }, [])
 
+  useEffect(() => {
+    if (!shiftIdDirty) setShiftIdInput(getNextId(list, 'shift_id', 'SHFT-', 4))
+  }, [list, shiftIdDirty])
+
   const submit = async (e) => {
     e.preventDefault()
     const res = await fetch('/api/shift-timings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
+        shift_id: shiftIdInput.trim() || undefined,
         shift_name: shiftName, 
         start_time: startTime, 
         end_time: endTime,
         min_hrs_half_day: parseFloat(minHrsHalfDay),
-        min_hrs_full_day: parseFloat(minHrsFullDay)
+        min_hrs_full_day: parseFloat(minHrsFullDay),
+        late_allowed_minutes: lateAllowedMinutes === '' ? 0 : parseInt(lateAllowedMinutes, 10)
       })
     })
     if (res.ok) {
       const r = await res.json()
       setList(prev => [...prev, r])
       setShiftName('')
+      setShiftIdInput('')
+      setShiftIdDirty(false)
       setStartTime('')
       setEndTime('')
       setMinHrsHalfDay('')
       setMinHrsFullDay('')
+      setLateAllowedMinutes('')
     }
   }
 
@@ -43,6 +66,15 @@ export default function ShiftTimings() {
     <div className="card">
       <h3>Shift Timings</h3>
       <form onSubmit={submit} className="form">
+        <input 
+          placeholder="Shift ID" 
+          value={shiftIdInput} 
+          onChange={e => {
+            setShiftIdInput(e.target.value)
+            setShiftIdDirty(true)
+          }} 
+          required
+        />
         <input 
           placeholder="Shift Name" 
           value={shiftName} 
@@ -79,12 +111,20 @@ export default function ShiftTimings() {
           onChange={e => setMinHrsFullDay(e.target.value)} 
           required
         />
+        <input
+          type="number"
+          step="1"
+          min="0"
+          placeholder="Late Allowed Minutes"
+          value={lateAllowedMinutes}
+          onChange={e => setLateAllowedMinutes(e.target.value)}
+        />
         <button type="submit">Add</button>
       </form>
       <ul>
         {list.map((s) => (
           <li key={s.shift_id}>
-            {s.shift_name} ({s.start_time} - {s.end_time})
+            {s.shift_id} - {s.shift_name} ({s.start_time} - {s.end_time}) Late: {s.late_allowed_minutes || 0}min
           </li>
         ))}
       </ul>

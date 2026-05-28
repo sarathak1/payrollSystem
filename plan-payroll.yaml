@@ -1,0 +1,236 @@
+version: 1
+plan:
+  name: 'Jainam CRM - Payroll Method & PayHead Configuration (Phase 5)'
+  max_concurrency: 10
+  max_consecutive_failures: 2
+  max_cycles: 20
+tasks:
+  - id: phase5a-payroll-schema
+    title: 'Phase 5a - Prisma schema: PayrollMethod, PayHead config fields, formula expression, slab support'
+    prompt: |
+      Update D:\sarthak\freelance\Jainam\prisma\schema.prisma with payroll configuration models.
+
+      1. Create PayrollMethod model:
+         - method_id Int @id @default(autoincrement())
+         - method_code String @unique @db.VarChar(9) — format: M001, M002, etc.
+         - method_name String @db.VarChar(80)
+         - method_type String @db.VarChar(20) — Fixed, Percentage, Formula, Slab, Prorata
+         - wef (WEF date) DateTime @db.Date
+         - is_active Boolean @default(true)
+         - is_locked Boolean @default(false) — WEF methods cannot be edited, only new ones added
+         - s_cid String? @db.VarChar(10)
+         - createdAt, updatedAt
+
+      2. Extend PayHead model with calculation configuration fields:
+         - calculation_method String @db.VarChar(20) already exists — keep it (Fixed, Percentage, Formula, Slab, Prorata)
+         - Add formula_expression String? @db.Text — stores formula like "CTC * 0.4" or "BR-00001 * 0.12"
+         - Add slab_json String? @db.Text — JSON for slab-based calculation (e.g. [{"range_start":0,"range_end":180000,"percentage":0},{"range_start":180000,"range_end":9999999,"percentage":12}])
+         - Add depends_on_pay_id Int? for dependent pay heads (already exists — verify it's correct)
+         - Add percentage_value Decimal? @db.Decimal(5,2) — for percentage-based heads
+         - Add max_cap Decimal? @db.Decimal(10,2) — e.g. EPF max 1800
+         - Add is_esic_applicable Boolean @default(false)
+         - Add is_pf_applicable Boolean @default(false)
+         - Add is_ctc_based Boolean @default(false) — for heads that use CTC as base
+         - Add is_gross_based Boolean @default(false) — for heads that use Gross as base
+         - Add is_manual_entry Boolean @default(false) — for heads like PT, MLWF that are manually entered
+         - head_type should be: Income (Earning), Deduction, Reimbursement
+
+      3. Create PayrollMethodPayHead junction (many-to-many):
+         - id Int @id @default(autoincrement())
+         - method_id Int
+         - pay_id Int
+         - sequence_order Int @default(0)
+         - display_label String? @db.VarChar(40) — custom label for this pay head in this method
+
+      4. EmployeePayrollMethod model:
+         - id Int @id @default(autoincrement())
+         - emp_id String @db.VarChar(9)
+         - method_id Int
+         - effective_from DateTime @db.Date
+         - effective_to DateTime? @db.Date
+         - is_ctc_based Boolean @default(false)
+         - annual_ctc Decimal? @db.Decimal(14,2)
+
+      5. Add is_locked field to PayrollMethod so old WEF records become immutable.
+
+      Read the existing schema first. Follow existing naming conventions. Run npx prisma validate after changes.
+      Report all changes made.
+    assigned_to: coder
+    verified_by: verifier
+    verify_prompt: |
+      Read prisma/schema.prisma and verify:
+      1. PayrollMethod model exists with all fields listed above
+      2. PayHead has formula_expression, slab_json, percentage_value, max_cap, is_esic_applicable, is_pf_applicable, is_ctc_based, is_gross_based, is_manual_entry
+      3. PayrollMethodPayHead junction exists
+      4. EmployeePayrollMethod exists
+      5. All new fields have correct types and @db annotations
+      6. Run "npx prisma validate" and confirm it passes
+      Report PASS or FAIL per check.
+    timeout_ms: 1800000
+
+  - id: phase5b-payroll-api
+    title: 'Phase 5b - Backend API: PayrollMethod CRUD, PayHead config endpoints, formula validation'
+    prompt: |
+      Add payroll configuration API routes to D:\sarthak\freelance\Jainam\index.js.
+
+      1. PayrollMethod endpoints:
+         - GET /api/payroll-methods?active=true — list all (filter by is_active)
+         - GET /api/payroll-methods/:id — get one with its PayHead assignments
+         - POST /api/payroll-methods — create new method (auto-generate method_code like M001, M002)
+         - PUT /api/payroll-methods/:id — update method (BLOCK if is_locked=true, return 403)
+         - PUT /api/payroll-methods/:id/lock — lock the method (sets is_locked=true, no unlock)
+         - DELETE /api/payroll-methods/:id — remove method (BLOCK if any employee uses it, return 409)
+         - GET /api/payroll-methods/:id/check-usage — check if any employee is on this method
+
+      2. PayHead configuration endpoints (extend existing if present):
+         - GET /api/pay-heads?active=true&type=Income|Deduction|Reimbursement — filter pay heads
+         - GET /api/pay-heads/:id/config — get full config including formula, slab, etc.
+         - PUT /api/pay-heads/:id/config — update calculation config (formula, slab, percentage, max_cap, applicability flags)
+         - POST /api/pay-heads/validate-formula — validate a formula expression without saving
+           - Accept { expression: "CTC * 0.4", target_pay_id: 5 }
+           - Return { valid: true/false, error: "message if invalid", referenced_heads: ["CTC", "BR-00001"] }
+         - POST /api/pay-heads/calculate — dry-run calculation for an employee
+           - Accept { emp_id: "E001", pay_head_id: 5, ctc: 200000 }
+           - Return { amount: 8000, breakdown: { base: 200000, percentage: 0.4 } }
+
+      3. Method-PayHead assignment:
+         - PUT /api/payroll-methods/:id/pay-heads — replace all pay head assignments (array of pay_id + sequence_order)
+         - GET /api/payroll-methods/:id/pay-heads — get current assignments with full pay head details
+
+      4. Employee-PayrollMethod:
+         - PUT /api/employees/:id/payroll-method — assign/change payroll method for an employee
+         - GET /api/employees/:id/payroll-method — get current payroll method
+
+      Read index.js to understand routing patterns, Prisma client usage, and error handling style.
+      Follow existing conventions. All new routes must include zod/body validation.
+      Report all routes added and any Prisma queries needed.
+    assigned_to: coder
+    depends_on: [phase5a-payroll-schema]
+    verified_by: verifier
+    verify_prompt: |
+      Read index.js and verify:
+      1. All 10+ new routes listed above exist with correct HTTP verbs and paths
+      2. Lock endpoint returns 403 if method is already locked
+      3. Delete endpoint returns 409 if employees use the method
+      4. validate-formula and calculate endpoints exist
+      5. WEF methods cannot be edited via PUT (blocked by is_locked check)
+      6. All routes have basic input validation
+      Report PASS or FAIL per check.
+    timeout_ms: 1800000
+
+  - id: phase5c-payroll-frontend
+    title: 'Phase 5c - Frontend: PayrollMethod management UI, PayHead config form, formula builder'
+    prompt: |
+      Add payroll configuration UI to D:\sarthak\freelance\Jainam\client\src\pages\.
+
+      1. Create PayrollMethodSetup.jsx:
+         - Table listing all payroll methods with: code, name, type, WEF date, is_locked badge, active status
+         - Create new method button → modal form with: method name, method type (Fixed/Percentage/Formula/Slab/Prorata), WEF date
+         - WEF date must be today or future — validate on form
+         - Lock icon button on each row (locked methods show padlock, cannot edit)
+         - Edit/Delete buttons (disabled for locked methods)
+         - "Configure PayHeads" button → opens PayHead assignment panel
+         - PayHead assignment: drag-and-drop or ordered list of pay heads for this method
+         - Each PayHead in assignment shows: code, name, type, calculation method badge
+
+      2. Create PayHeadConfig.jsx (or integrate into existing):
+         - PayHead management: list with head_code, head_name, head_type (Income/Deduction/Reimbursement)
+         - Filter by type tabs
+         - Add "Include Inactive" toggle
+         - Click pay head → expand config panel:
+           - For Percentage: percentage field, max cap, is_ctc_based / is_gross_based toggle
+           - For Formula: formula textarea with variable picker (shows available variable names)
+           - For Slab: slab editor with range_start, range_end, percentage/amount per slab row
+           - For Fixed: fixed amount field
+           - For Prorata: base field (CTC or specific pay head), formula
+           - Applicability toggles: is_esic_applicable, is_pf_applicable, is_manual_entry
+           - Formula preview: shows computed value for a sample CTC
+           - "Validate Formula" button → calls validate-formula API, shows result inline
+
+      3. Create EmployeePayroll.jsx or add to existing employee page:
+         - View current payroll method assigned to employee
+         - Change payroll method button → dropdown of active methods with WEF dates
+         - Shows effective_from and effective_to dates
+         - Warning if changing method mid-month
+
+      4. Add routes in App.js or routing config:
+         - /payroll-methods → PayrollMethodSetup
+         - /pay-heads → PayHeadConfig
+
+      Read existing pages in the project to match styling, component patterns, and API calling conventions.
+      Use the same API service pattern (axios/fetch calls, error handling).
+      Report all files created/modified.
+    assigned_to: coder
+    depends_on: [phase5b-payroll-api]
+    verified_by: verifier
+    verify_prompt: |
+      Read the created/modified files and verify:
+      1. PayrollMethodSetup.jsx exists with method table, create modal, lock/delete/edit buttons
+      2. PayHeadConfig shows calculation config panel with formula/slab/percentage per type
+      3. Formula validate button exists and calls the right API
+      4. Locked methods show padlock and edit is disabled
+      5. Employee payroll method assignment UI exists
+      6. Routes added for /payroll-methods and /pay-heads
+      Report PASS or FAIL per check.
+    timeout_ms: 1800000
+
+  - id: phase5d-payroll-calculation
+    title: 'Phase 5d - Payroll calculation engine: process monthly payroll from attendance and method config'
+    prompt: |
+      Implement the monthly payroll processing engine in D:\sarthak\freelance\Jainam\index.js.
+
+      This is the core payroll run logic that uses the PayrollMethod configuration to calculate payslips.
+
+      1. Create POST /api/payroll/run:
+         - Accept: { month: 5, year: 2025, emp_ids: ["E001", "E002"] } or empty for all
+         - Process each employee:
+           a. Get attendance for the month (from attendance table)
+           b. Get employee's assigned PayrollMethod + PayHeads
+           c. Calculate each PayHead amount:
+              - Fixed: use the fixed amount
+              - Percentage: amount = base * percentage / 100 (respect max_cap if set)
+              - Formula: parse and evaluate formula_expression (supports: +, -, *, /, parentheses, and variable names like CTC, BASIC, HRA, BR-00001)
+              - Slab: find applicable slab range, apply percentage or fixed amount
+              - Prorata: amount = (base / days_in_month) * days_present
+           d. Apply ESIC/PF rules:
+              - ESIC: 1.75% of gross if gross <= 21000 (configurable threshold)
+              - EPF: 12% of basic, max 1800 (configurable max)
+              - PT: fixed as per state rules (manual entry, configurable)
+              - MLWF: fixed amount (manual entry)
+           e. Create Payroll record with all earnings, deductions, net payable
+         - Return summary: { processed: 10, failed: 0, total_payable: 1234567, payroll_ids: [...] }
+         - On failure for any employee: continue others, return error details
+
+      2. Formula evaluation helper:
+         - Write a safe expression evaluator (no eval() — use a simple parser or math.js)
+         - Support variables: CTC, BASIC, HRA, GROSS, DEARNESS_ALLOWANCE, CONVEYANCE, SPECIAL_ALLOWANCE, all pay head codes
+         - Example formula "CTC * 0.4" → evaluate with CTC=200000 → 80000
+         - Example formula "CTC * 0.4" where head is HRA → 80000
+
+      3. Add payroll views:
+         - GET /api/payroll/:emp_id?month=5&year=2025 — get payroll record
+         - GET /api/payroll/summary?month=5&year=2025 — summary of all payroll for month
+         - PUT /api/payroll/:id/status — update status: Draft → Approved → Paid
+
+      4. Reimbursement support:
+         - GET /api/payroll/reimbursements/:emp_id?month=5&year=2025 — list reimbursements
+         - POST /api/payroll/reimbursements — add reimbursement (policy-based: e.g. 200km * 8rs/km = 1600)
+         - Calculate reimbursement: amount = quantity * rate (both configurable per reimbursement policy)
+
+      Read index.js to understand the structure.
+      The Payroll and PayrollRule models already exist in schema.
+      Report the payroll calculation logic and all new routes.
+    assigned_to: coder
+    depends_on: [phase5b-payroll-api]
+    verified_by: verifier
+    verify_prompt: |
+      Read index.js and verify:
+      1. POST /api/payroll/run exists and handles all 5 calculation methods (Fixed, Percentage, Formula, Slab, Prorata)
+      2. Formula evaluator handles CTC, BASIC, HRA and other pay head code variables
+      3. ESIC (1.75%) and EPF (12%, max 1800) are calculated correctly
+      4. Prorata calculation uses (base/days_in_month) * days_present
+      5. Reimbursement POST calculates quantity * rate
+      6. Summary endpoint exists
+      7. Status update endpoint (Draft→Approved→Paid) exists
+      Report PASS or FAIL per check.
+    timeout_ms: 1800000

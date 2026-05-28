@@ -147,6 +147,15 @@ export default function EmployeeSetup() {
     if (name === 'dept_id') {
       setFormData(prev => ({ ...prev, dept_id: value, desig_id: '' }))
     }
+
+    if (name === 'desig_id') {
+      const desig = designations.find(d => String(d.desig_id) === String(value))
+      setFormData(prev => ({
+        ...prev,
+        desig_id: value,
+        dept_id: desig?.dept_id ? String(desig.dept_id) : prev.dept_id
+      }))
+    }
   }
 
   const handleSubmit = async (e) => {

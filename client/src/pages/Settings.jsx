@@ -30,27 +30,36 @@ export default function Settings() {
 
   // Department State
   const [deptName, setDeptName] = useState('')
+  const [deptIdInput, setDeptIdInput] = useState('')
+  const [deptIdDirty, setDeptIdDirty] = useState(false)
   const [deptList, setDeptList] = useState([])
   const [editingDept, setEditingDept] = useState(null)
 
   // Designation State
   const [desigName, setDesigName] = useState('')
   const [deptId, setDeptId] = useState('')
+  const [desigIdInput, setDesigIdInput] = useState('')
+  const [desigIdDirty, setDesigIdDirty] = useState(false)
   const [desigList, setDesigList] = useState([])
   const [editingDesig, setEditingDesig] = useState(null)
 
   // Shift State
   const [shiftName, setShiftName] = useState('')
+  const [shiftIdInput, setShiftIdInput] = useState('')
+  const [shiftIdDirty, setShiftIdDirty] = useState(false)
   const [startTime, setStartTime] = useState('')
   const [endTime, setEndTime] = useState('')
   const [minHrsHalfDay, setMinHrsHalfDay] = useState('')
   const [minHrsFullDay, setMinHrsFullDay] = useState('')
+  const [lateAllowedMinutes, setLateAllowedMinutes] = useState('')
   const [shiftList, setShiftList] = useState([])
   const [editingShift, setEditingShift] = useState(null)
 
   // Pay Head State
   const [headName, setHeadName] = useState('')
   const [headType, setHeadType] = useState('Earning')
+  const [headCodeInput, setHeadCodeInput] = useState('')
+  const [headCodeDirty, setHeadCodeDirty] = useState(false)
   const [payHeadList, setPayHeadList] = useState([])
   const [editingPayHead, setEditingPayHead] = useState(null)
 
@@ -107,6 +116,33 @@ export default function Settings() {
   useEffect(() => {
     fetchData()
   }, [])
+
+  const getNextId = (items, key, prefix, pad) => {
+    const maxValue = items.reduce((max, item) => {
+      const raw = item?.[key]
+      if (typeof raw !== 'string' || !raw.startsWith(prefix)) return max
+      const parsed = parseInt(raw.slice(prefix.length), 10)
+      if (Number.isNaN(parsed)) return max
+      return Math.max(max, parsed)
+    }, 0)
+    return `${prefix}${String(maxValue + 1).padStart(pad, '0')}`
+  }
+
+  useEffect(() => {
+    if (!deptIdDirty) setDeptIdInput(getNextId(deptList, 'dept_id', 'DEPT-', 4))
+  }, [deptList, deptIdDirty])
+
+  useEffect(() => {
+    if (!desigIdDirty) setDesigIdInput(getNextId(desigList, 'desig_id', 'DESG-', 4))
+  }, [desigList, desigIdDirty])
+
+  useEffect(() => {
+    if (!shiftIdDirty) setShiftIdInput(getNextId(shiftList, 'shift_id', 'SHFT-', 4))
+  }, [shiftList, shiftIdDirty])
+
+  useEffect(() => {
+    if (!headCodeDirty) setHeadCodeInput(getNextId(payHeadList, 'head_code', headType === 'Deduction' ? 'D' : 'E', 3))
+  }, [payHeadList, headCodeDirty, headType])
 
   const fetchData = async () => {
     try {
@@ -186,20 +222,14 @@ export default function Settings() {
     }
   }
 
-  const deleteGroup = (grpId) => {
-    setConfirmDelete({ type: 'group', id: grpId })
-  }
-
-  const handleConfirmDeleteGroup = async () => {
-    const grpId = confirmDelete.id
-    const res = await fetch(`/api/group-companies/${grpId}`, { method: 'DELETE' })
+  const toggleGroupActive = async (grpId, isActive) => {
+    const res = await fetch(`/api/group-companies/${grpId}/toggle-active`, { method: 'PUT' })
     if (res.ok) {
-      setGroupList(prev => prev.filter(g => g.g_cid !== grpId))
-      toast.success('Group company deleted successfully')
+      setGroupList(prev => prev.map(g => g.g_cid === grpId ? { ...g, is_active: !isActive } : g))
+      toast.success(isActive ? 'Record marked as inactive' : 'Record activated')
     } else {
-      toast.error('Failed to delete group company')
+      toast.error('Failed to update status')
     }
-    setConfirmDelete(null)
   }
 
   const startEditGroup = (group) => {
@@ -281,21 +311,15 @@ export default function Settings() {
     }
   }
 
-  const deleteSubCompany = (scmpId) => {
-    setConfirmDelete({ type: 'subcompany', id: scmpId })
-  }
-
-  const handleConfirmDeleteSubCompany = async () => {
-    const scmpId = confirmDelete.id
-    const res = await fetch(`/api/sub-companies/${scmpId}`, { method: 'DELETE' })
+  const toggleSubCompanyActive = async (scmpId, isActive) => {
+    const res = await fetch(`/api/sub-companies/${scmpId}/toggle-active`, { method: 'PUT' })
     if (res.ok) {
-      setSubCompanyList(prev => prev.filter(s => s.s_cmp_id !== scmpId))
-      setSubCompanies(prev => prev.filter(s => s.s_cmp_id !== scmpId))
-      toast.success('Sub company deleted successfully')
+      setSubCompanyList(prev => prev.map(s => s.s_cmp_id === scmpId ? { ...s, is_active: !isActive } : s))
+      setSubCompanies(prev => prev.map(s => s.s_cmp_id === scmpId ? { ...s, is_active: !isActive } : s))
+      toast.success(isActive ? 'Record marked as inactive' : 'Record activated')
     } else {
-      toast.error('Failed to delete sub company')
+      toast.error('Failed to update status')
     }
-    setConfirmDelete(null)
   }
 
   const startEditSub = (sub) => {
@@ -318,12 +342,17 @@ export default function Settings() {
     const res = await fetch('/api/departments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dept_name: deptName })
+      body: JSON.stringify({
+        dept_id: deptIdInput.trim() || undefined,
+        dept_name: deptName
+      })
     })
     if (res.ok) {
       const r = await res.json()
       setDeptList(prev => [...prev, r])
       setDeptName('')
+      setDeptIdInput('')
+      setDeptIdDirty(false)
       toast.success('Department added successfully')
     } else {
       toast.error('Failed to add department')
@@ -349,30 +378,28 @@ export default function Settings() {
     }
   }
 
-  const deleteDepartment = (deptId) => {
-    setConfirmDelete({ type: 'department', id: deptId })
-  }
-
-  const handleConfirmDeleteDepartment = async () => {
-    const deptId = confirmDelete.id
-    const res = await fetch(`/api/departments/${deptId}`, { method: 'DELETE' })
+  const toggleDepartmentActive = async (deptId, isActive) => {
+    const res = await fetch(`/api/departments/${deptId}/toggle-active`, { method: 'PUT' })
     if (res.ok) {
-      setDeptList(prev => prev.filter(d => d.dept_id !== deptId))
-      toast.success('Department deleted successfully')
+      setDeptList(prev => prev.map(d => d.dept_id === deptId ? { ...d, is_active: !isActive } : d))
+      toast.success(isActive ? 'Record marked as inactive' : 'Record activated')
     } else {
-      toast.error('Failed to delete department')
+      toast.error('Failed to update status')
     }
-    setConfirmDelete(null)
   }
 
   const startEditDept = (dept) => {
     setEditingDept(dept)
     setDeptName(dept.dept_name)
+    setDeptIdInput(dept.dept_id)
+    setDeptIdDirty(true)
   }
 
   const cancelEditDept = () => {
     setEditingDept(null)
     setDeptName('')
+    setDeptIdInput('')
+    setDeptIdDirty(false)
   }
 
   const addDesignation = async (e) => {
@@ -380,13 +407,19 @@ export default function Settings() {
     const res = await fetch('/api/designations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ desig_name: desigName, dept_id: parseInt(deptId) })
+      body: JSON.stringify({
+        desig_id: desigIdInput.trim() || undefined,
+        desig_name: desigName,
+        dept_id: deptId
+      })
     })
     if (res.ok) {
       const r = await res.json()
       setDesigList(prev => [...prev, r])
       setDesigName('')
       setDeptId('')
+      setDesigIdInput('')
+      setDesigIdDirty(false)
       toast.success('Designation added successfully')
     } else {
       toast.error('Failed to add designation')
@@ -399,13 +432,15 @@ export default function Settings() {
     const res = await fetch(`/api/designations/${editingDesig.desig_id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ desig_name: desigName, dept_id: parseInt(deptId) })
+      body: JSON.stringify({ desig_name: desigName, dept_id: deptId })
     })
     if (res.ok) {
       const r = await res.json()
       setDesigList(prev => prev.map(d => d.desig_id === editingDesig.desig_id ? r : d))
       setDesigName('')
       setDeptId('')
+      setDesigIdInput('')
+      setDesigIdDirty(false)
       setEditingDesig(null)
       toast.success('Designation updated successfully')
     } else {
@@ -413,32 +448,30 @@ export default function Settings() {
     }
   }
 
-  const deleteDesignation = (desigId) => {
-    setConfirmDelete({ type: 'designation', id: desigId })
-  }
-
-  const handleConfirmDeleteDesignation = async () => {
-    const desigId = confirmDelete.id
-    const res = await fetch(`/api/designations/${desigId}`, { method: 'DELETE' })
+  const toggleDesignationActive = async (desigId, isActive) => {
+    const res = await fetch(`/api/designations/${desigId}/toggle-active`, { method: 'PUT' })
     if (res.ok) {
-      setDesigList(prev => prev.filter(d => d.desig_id !== desigId))
-      toast.success('Designation deleted successfully')
+      setDesigList(prev => prev.map(d => d.desig_id === desigId ? { ...d, is_active: !isActive } : d))
+      toast.success(isActive ? 'Record marked as inactive' : 'Record activated')
     } else {
-      toast.error('Failed to delete designation')
+      toast.error('Failed to update status')
     }
-    setConfirmDelete(null)
   }
 
   const startEditDesig = (desig) => {
     setEditingDesig(desig)
     setDesigName(desig.desig_name)
     setDeptId(desig.dept_id.toString())
+    setDesigIdInput(desig.desig_id)
+    setDesigIdDirty(true)
   }
 
   const cancelEditDesig = () => {
     setEditingDesig(null)
     setDesigName('')
     setDeptId('')
+    setDesigIdInput('')
+    setDesigIdDirty(false)
   }
 
   const addShift = async (e) => {
@@ -447,21 +480,26 @@ export default function Settings() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        shift_id: shiftIdInput.trim() || undefined,
         shift_name: shiftName,
         start_time: startTime,
         end_time: endTime,
         min_hrs_half_day: parseFloat(minHrsHalfDay),
-        min_hrs_full_day: parseFloat(minHrsFullDay)
+        min_hrs_full_day: parseFloat(minHrsFullDay),
+        late_allowed_minutes: lateAllowedMinutes === '' ? 0 : parseInt(lateAllowedMinutes, 10)
       })
     })
     if (res.ok) {
       const r = await res.json()
       setShiftList(prev => [...prev, r])
       setShiftName('')
+      setShiftIdInput('')
+      setShiftIdDirty(false)
       setStartTime('')
       setEndTime('')
       setMinHrsHalfDay('')
       setMinHrsFullDay('')
+      setLateAllowedMinutes('')
       toast.success('Shift added successfully')
     } else {
       toast.error('Failed to add shift')
@@ -479,7 +517,8 @@ export default function Settings() {
         start_time: startTime,
         end_time: endTime,
         min_hrs_half_day: parseFloat(minHrsHalfDay),
-        min_hrs_full_day: parseFloat(minHrsFullDay)
+        min_hrs_full_day: parseFloat(minHrsFullDay),
+        late_allowed_minutes: lateAllowedMinutes === '' ? 0 : parseInt(lateAllowedMinutes, 10)
       })
     })
     if (res.ok) {
@@ -490,6 +529,9 @@ export default function Settings() {
       setEndTime('')
       setMinHrsHalfDay('')
       setMinHrsFullDay('')
+      setLateAllowedMinutes('')
+      setShiftIdInput('')
+      setShiftIdDirty(false)
       setEditingShift(null)
       toast.success('Shift updated successfully')
     } else {
@@ -497,20 +539,14 @@ export default function Settings() {
     }
   }
 
-  const deleteShift = (shiftId) => {
-    setConfirmDelete({ type: 'shift', id: shiftId })
-  }
-
-  const handleConfirmDeleteShift = async () => {
-    const shiftId = confirmDelete.id
-    const res = await fetch(`/api/shift-timings/${shiftId}`, { method: 'DELETE' })
+  const toggleShiftActive = async (shiftId, isActive) => {
+    const res = await fetch(`/api/shift-timings/${shiftId}/toggle-active`, { method: 'PUT' })
     if (res.ok) {
-      setShiftList(prev => prev.filter(s => s.shift_id !== shiftId))
-      toast.success('Shift deleted successfully')
+      setShiftList(prev => prev.map(s => s.shift_id === shiftId ? { ...s, is_active: !isActive } : s))
+      toast.success(isActive ? 'Record marked as inactive' : 'Record activated')
     } else {
-      toast.error('Failed to delete shift')
+      toast.error('Failed to update status')
     }
-    setConfirmDelete(null)
   }
 
   const startEditShift = (shift) => {
@@ -520,6 +556,9 @@ export default function Settings() {
     setEndTime(formatTime(shift.end_time))
     setMinHrsHalfDay(shift.min_hrs_half_day.toString())
     setMinHrsFullDay(shift.min_hrs_full_day.toString())
+    setLateAllowedMinutes(shift.late_allowed_minutes != null ? String(shift.late_allowed_minutes) : '')
+    setShiftIdInput(shift.shift_id)
+    setShiftIdDirty(true)
   }
 
   const cancelEditShift = () => {
@@ -529,6 +568,9 @@ export default function Settings() {
     setEndTime('')
     setMinHrsHalfDay('')
     setMinHrsFullDay('')
+    setLateAllowedMinutes('')
+    setShiftIdInput('')
+    setShiftIdDirty(false)
   }
 
   const addPayHead = async (e) => {
@@ -536,12 +578,18 @@ export default function Settings() {
     const res = await fetch('/api/pay-heads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ head_name: headName, head_type: headType })
+      body: JSON.stringify({
+        head_code: headCodeInput.trim() || undefined,
+        head_name: headName,
+        head_type: headType
+      })
     })
     if (res.ok) {
       const r = await res.json()
       setPayHeadList(prev => [...prev, r])
       setHeadName('')
+      setHeadCodeInput('')
+      setHeadCodeDirty(false)
       setHeadType('Earning')
       toast.success('Pay head added successfully')
     } else {
@@ -555,12 +603,18 @@ export default function Settings() {
     const res = await fetch(`/api/pay-heads/${editingPayHead.pay_id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ head_name: headName, head_type: headType })
+      body: JSON.stringify({
+        head_code: headCodeInput.trim() || undefined,
+        head_name: headName,
+        head_type: headType
+      })
     })
     if (res.ok) {
       const r = await res.json()
       setPayHeadList(prev => prev.map(p => p.pay_id === editingPayHead.pay_id ? r : p))
       setHeadName('')
+      setHeadCodeInput('')
+      setHeadCodeDirty(false)
       setHeadType('Earning')
       setEditingPayHead(null)
       toast.success('Pay head updated successfully')
@@ -569,31 +623,29 @@ export default function Settings() {
     }
   }
 
-  const deletePayHead = (payId) => {
-    setConfirmDelete({ type: 'payhead', id: payId })
-  }
-
-  const handleConfirmDeletePayHead = async () => {
-    const payId = confirmDelete.id
-    const res = await fetch(`/api/pay-heads/${payId}`, { method: 'DELETE' })
+  const togglePayHeadActive = async (payId, isActive) => {
+    const res = await fetch(`/api/pay-heads/${payId}/toggle-active`, { method: 'PUT' })
     if (res.ok) {
-      setPayHeadList(prev => prev.filter(p => p.pay_id !== payId))
-      toast.success('Pay head deleted successfully')
+      setPayHeadList(prev => prev.map(p => p.pay_id === payId ? { ...p, is_active: !isActive } : p))
+      toast.success(isActive ? 'Record marked as inactive' : 'Record activated')
     } else {
-      toast.error('Failed to delete pay head')
+      toast.error('Failed to update status')
     }
-    setConfirmDelete(null)
   }
 
   const startEditPayHead = (payhead) => {
     setEditingPayHead(payhead)
     setHeadName(payhead.head_name)
     setHeadType(payhead.head_type)
+    setHeadCodeInput(payhead.head_code || '')
+    setHeadCodeDirty(true)
   }
 
   const cancelEditPayHead = () => {
     setEditingPayHead(null)
     setHeadName('')
+    setHeadCodeInput('')
+    setHeadCodeDirty(false)
     setHeadType('Earning')
   }
 
@@ -640,20 +692,14 @@ export default function Settings() {
     }
   }
 
-  const deleteBranch = (brnId) => {
-    setConfirmDelete({ type: 'branch', id: brnId })
-  }
-
-  const handleConfirmDeleteBranch = async () => {
-    const brnId = confirmDelete.id
-    const res = await fetch(`/api/branches/${brnId}`, { method: 'DELETE' })
+  const toggleBranchActive = async (brnId, isActive) => {
+    const res = await fetch(`/api/branches/${brnId}/toggle-active`, { method: 'PUT' })
     if (res.ok) {
-      setBranchList(prev => prev.filter(b => b.brn_id !== brnId))
-      toast.success('Branch deleted successfully')
+      setBranchList(prev => prev.map(b => b.brn_id === brnId ? { ...b, is_active: !isActive } : b))
+      toast.success(isActive ? 'Record marked as inactive' : 'Record activated')
     } else {
-      toast.error('Failed to delete branch')
+      toast.error('Failed to update status')
     }
-    setConfirmDelete(null)
   }
 
   const startEditBranch = (branch) => {
@@ -732,20 +778,14 @@ export default function Settings() {
     }
   }
 
-  const deleteLeaveType = (leaveTypeId) => {
-    setConfirmDelete({ type: 'leaveType', id: leaveTypeId })
-  }
-
-  const handleConfirmDeleteLeaveType = async () => {
-    const leaveTypeId = confirmDelete.id
-    const res = await fetch(`/api/leave-types/${leaveTypeId}`, { method: 'DELETE' })
+  const toggleLeaveTypeActive = async (leaveTypeId, isActive) => {
+    const res = await fetch(`/api/leave-types/${leaveTypeId}/toggle-active`, { method: 'PUT' })
     if (res.ok) {
-      setLeaveTypeList(prev => prev.filter(l => l.leave_type_id !== leaveTypeId))
-      toast.success('Leave type deleted successfully')
+      setLeaveTypeList(prev => prev.map(l => l.leave_type_id === leaveTypeId ? { ...l, is_active: !isActive } : l))
+      toast.success(isActive ? 'Record marked as inactive' : 'Record activated')
     } else {
-      toast.error('Failed to delete leave type')
+      toast.error('Failed to update status')
     }
-    setConfirmDelete(null)
   }
 
   const startEditLeaveType = (leaveType) => {
@@ -815,20 +855,14 @@ export default function Settings() {
     }
   }
 
-  const deleteHoliday = (holidayId) => {
-    setConfirmDelete({ type: 'holiday', id: holidayId })
-  }
-
-  const handleConfirmDeleteHoliday = async () => {
-    const holidayId = confirmDelete.id
-    const res = await fetch(`/api/holidays/${holidayId}`, { method: 'DELETE' })
+  const toggleHolidayActive = async (holidayId, isActive) => {
+    const res = await fetch(`/api/holidays/${holidayId}/toggle-active`, { method: 'PUT' })
     if (res.ok) {
-      setHolidayList(prev => prev.filter(h => h.holiday_id !== holidayId))
-      toast.success('Holiday deleted successfully')
+      setHolidayList(prev => prev.map(h => h.holiday_id === holidayId ? { ...h, is_active: !isActive } : h))
+      toast.success(isActive ? 'Record marked as inactive' : 'Record activated')
     } else {
-      toast.error('Failed to delete holiday')
+      toast.error('Failed to update status')
     }
-    setConfirmDelete(null)
   }
 
   const startEditHoliday = (holiday) => {
@@ -902,20 +936,14 @@ export default function Settings() {
     }
   }
 
-  const deletePayrollRule = (ruleId) => {
-    setConfirmDelete({ type: 'rule', id: ruleId })
-  }
-
-  const handleConfirmDeleteRule = async () => {
-    const ruleId = confirmDelete.id
-    const res = await fetch(`/api/payroll-rules/${ruleId}`, { method: 'DELETE' })
+  const togglePayrollRuleActive = async (ruleId, isActive) => {
+    const res = await fetch(`/api/payroll-rules/${ruleId}/toggle-active`, { method: 'PUT' })
     if (res.ok) {
-      setRuleList(prev => prev.filter(pr => pr.payroll_rule_id !== ruleId))
-      toast.success('Payroll rule deleted successfully')
+      setRuleList(prev => prev.map(pr => pr.payroll_rule_id === ruleId ? { ...pr, is_active: !isActive } : pr))
+      toast.success(isActive ? 'Record marked as inactive' : 'Record activated')
     } else {
-      toast.error('Failed to delete payroll rule')
+      toast.error('Failed to update status')
     }
-    setConfirmDelete(null)
   }
 
   const startEditPayrollRule = (rule) => {
@@ -1022,16 +1050,10 @@ export default function Settings() {
   const handleConfirmDelete = async () => {
     if (!confirmDelete) return
     switch (confirmDelete.type) {
-      case 'group': return handleConfirmDeleteGroup()
-      case 'subcompany': return handleConfirmDeleteSubCompany()
-      case 'department': return handleConfirmDeleteDepartment()
-      case 'designation': return handleConfirmDeleteDesignation()
-      case 'shift': return handleConfirmDeleteShift()
-      case 'payhead': return handleConfirmDeletePayHead()
-      case 'branch': return handleConfirmDeleteBranch()
-      case 'leaveType': return handleConfirmDeleteLeaveType()
-      case 'holiday': return handleConfirmDeleteHoliday()
-      case 'rule': return handleConfirmDeleteRule()
+      case 'group': return toggleGroupActive(confirmDelete.id, confirmDelete.isActive)
+      case 'leaveType': return toggleLeaveTypeActive(confirmDelete.id, confirmDelete.isActive)
+      case 'holiday': return toggleHolidayActive(confirmDelete.id, confirmDelete.isActive)
+      case 'rule': return togglePayrollRuleActive(confirmDelete.id, confirmDelete.isActive)
       default: setConfirmDelete(null)
     }
   }
@@ -1169,12 +1191,16 @@ export default function Settings() {
                 groupList.map(g => (
                   <div key={g.g_cid} className="item-card">
                     <span>{g.g_cid} - {g.g_company_name || 'Unnamed Group'}</span>
+                    {g.is_active === false && <span className="badge-inactive">Inactive</span>}
                     <div className="item-actions">
                       <button className="btn-icon" onClick={() => startEditGroup(g)} title="Edit">
                         <Edit size={16} />
                       </button>
-                      <button className="btn-icon btn-icon-danger" onClick={() => deleteGroup(g.g_cid)} title="Delete">
-                        <Trash2 size={16} />
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => toggleGroupActive(g.g_cid, g.is_active !== false)}
+                      >
+                        {g.is_active === false ? 'Activate' : 'Deactivate'}
                       </button>
                     </div>
                   </div>
@@ -1258,12 +1284,16 @@ export default function Settings() {
                       {s.s_cmp_id} - {s.s_company_name} - {groupCompany?.g_company_name || 'N/A'}
                       {(s.emp_prefix || s.emp_suffix) ? ` [${s.emp_prefix || ''}...${s.emp_suffix || ''}]` : ''}
                     </span>
+                    {s.is_active === false && <span className="badge-inactive">Inactive</span>}
                     <div className="item-actions">
                       <button className="btn-icon" onClick={() => startEditSub(s)} title="Edit">
                         <Edit size={16} />
                       </button>
-                      <button className="btn-icon btn-icon-danger" onClick={() => deleteSubCompany(s.s_cmp_id)} title="Delete">
-                        <Trash2 size={16} />
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => toggleSubCompanyActive(s.s_cmp_id, s.is_active !== false)}
+                      >
+                        {s.is_active === false ? 'Activate' : 'Deactivate'}
                       </button>
                     </div>
                   </div>
@@ -1302,12 +1332,16 @@ export default function Settings() {
               {branchList.map(b => (
                 <div key={b.brn_id} className="item-card">
                   <span>{b.branch_name} - {b.subCompany?.s_company_name || 'N/A'}</span>
+                  {b.is_active === false && <span className="badge-inactive">Inactive</span>}
                   <div className="item-actions">
                     <button className="btn-icon" onClick={() => startEditBranch(b)} title="Edit">
                       <Edit size={16} />
                     </button>
-                    <button className="btn-icon btn-icon-danger" onClick={() => deleteBranch(b.brn_id)} title="Delete">
-                      <Trash2 size={16} />
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => toggleBranchActive(b.brn_id, b.is_active !== false)}
+                    >
+                      {b.is_active === false ? 'Activate' : 'Deactivate'}
                     </button>
                   </div>
                 </div>
@@ -1320,6 +1354,16 @@ export default function Settings() {
           <div className="settings-section">
             <h2>Departments</h2>
             <form onSubmit={editingDept ? updateDepartment : addDepartment} className="inline-form">
+              <input
+                placeholder="Department ID"
+                value={deptIdInput}
+                onChange={e => {
+                  setDeptIdInput(e.target.value)
+                  setDeptIdDirty(true)
+                }}
+                disabled={!!editingDept}
+                required
+              />
               <input 
                 placeholder="Department Name" 
                 value={deptName} 
@@ -1338,13 +1382,17 @@ export default function Settings() {
             <div className="items-grid">
               {deptList.map(d => (
                 <div key={d.dept_id} className="item-card">
-                  <span>{d.dept_name}</span>
+                  <span>{d.dept_id} - {d.dept_name}</span>
+                  {d.is_active === false && <span className="badge-inactive">Inactive</span>}
                   <div className="item-actions">
                     <button className="btn-icon" onClick={() => startEditDept(d)} title="Edit">
                       <Edit size={16} />
                     </button>
-                    <button className="btn-icon btn-icon-danger" onClick={() => deleteDepartment(d.dept_id)} title="Delete">
-                      <Trash2 size={16} />
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => toggleDepartmentActive(d.dept_id, d.is_active !== false)}
+                    >
+                      {d.is_active === false ? 'Activate' : 'Deactivate'}
                     </button>
                   </div>
                 </div>
@@ -1357,6 +1405,16 @@ export default function Settings() {
           <div className="settings-section">
             <h2>Designations</h2>
             <form onSubmit={editingDesig ? updateDesignation : addDesignation} className="inline-form">
+              <input
+                placeholder="Designation ID"
+                value={desigIdInput}
+                onChange={e => {
+                  setDesigIdInput(e.target.value)
+                  setDesigIdDirty(true)
+                }}
+                disabled={!!editingDesig}
+                required
+              />
               <input 
                 placeholder="Designation Name" 
                 value={desigName} 
@@ -1381,13 +1439,17 @@ export default function Settings() {
             <div className="items-grid">
               {desigList.map(d => (
                 <div key={d.desig_id} className="item-card">
-                  <span>{d.desig_name} - {d.department?.dept_name || 'N/A'}</span>
+                  <span>{d.desig_id} - {d.desig_name} - {d.department?.dept_name || `Dept: ${d.dept_id}`}</span>
+                  {d.is_active === false && <span className="badge-inactive">Inactive</span>}
                   <div className="item-actions">
                     <button className="btn-icon" onClick={() => startEditDesig(d)} title="Edit">
                       <Edit size={16} />
                     </button>
-                    <button className="btn-icon btn-icon-danger" onClick={() => deleteDesignation(d.desig_id)} title="Delete">
-                      <Trash2 size={16} />
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => toggleDesignationActive(d.desig_id, d.is_active !== false)}
+                    >
+                      {d.is_active === false ? 'Activate' : 'Deactivate'}
                     </button>
                   </div>
                 </div>
@@ -1400,6 +1462,16 @@ export default function Settings() {
           <div className="settings-section">
             <h2>Shift Timings</h2>
             <form onSubmit={editingShift ? updateShift : addShift} className="shift-form">
+              <input
+                placeholder="Shift ID"
+                value={shiftIdInput}
+                onChange={e => {
+                  setShiftIdInput(e.target.value)
+                  setShiftIdDirty(true)
+                }}
+                disabled={!!editingShift}
+                required
+              />
               <input 
                 placeholder="Shift Name" 
                 value={shiftName} 
@@ -1434,6 +1506,14 @@ export default function Settings() {
                 onChange={e => setMinHrsFullDay(e.target.value)} 
                 required 
               />
+              <input
+                type="number"
+                step="1"
+                min="0"
+                placeholder="Late Allowed Minutes"
+                value={lateAllowedMinutes}
+                onChange={e => setLateAllowedMinutes(e.target.value)}
+              />
               <div className="inline-form-actions">
                 <button type="submit" className="btn btn-primary">
                   {editingShift ? 'Update' : 'Add'} Shift
@@ -1446,13 +1526,17 @@ export default function Settings() {
             <div className="items-grid">
               {shiftList.map(s => (
                 <div key={s.shift_id} className="item-card">
-                  <span>{s.shift_name} ({formatTime(s.start_time)} - {formatTime(s.end_time)})</span>
+                  <span>{s.shift_id} - {s.shift_name} ({formatTime(s.start_time)} - {formatTime(s.end_time)}) Late: {s.late_allowed_minutes || 0}min</span>
+                  {s.is_active === false && <span className="badge-inactive">Inactive</span>}
                   <div className="item-actions">
                     <button className="btn-icon" onClick={() => startEditShift(s)} title="Edit">
                       <Edit size={16} />
                     </button>
-                    <button className="btn-icon btn-icon-danger" onClick={() => deleteShift(s.shift_id)} title="Delete">
-                      <Trash2 size={16} />
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => toggleShiftActive(s.shift_id, s.is_active !== false)}
+                    >
+                      {s.is_active === false ? 'Activate' : 'Deactivate'}
                     </button>
                   </div>
                 </div>
@@ -1465,13 +1549,18 @@ export default function Settings() {
           <div className="settings-section">
             <h2>Pay Heads</h2>
             <form onSubmit={editingPayHead ? updatePayHead : addPayHead} className="inline-form">
-              <input 
-                placeholder="Pay Head Name" 
-                value={headName} 
-                onChange={e => setHeadName(e.target.value)} 
-                required 
+              <input
+                placeholder="Head Code (e.g. E001)"
+                value={headCodeInput}
+                onChange={e => { setHeadCodeInput(e.target.value.toUpperCase()); setHeadCodeDirty(true) }}
               />
-              <select value={headType} onChange={e => setHeadType(e.target.value)} required>
+              <input
+                placeholder="Pay Head Name"
+                value={headName}
+                onChange={e => setHeadName(e.target.value)}
+                required
+              />
+              <select value={headType} onChange={e => { setHeadType(e.target.value); setHeadCodeDirty(false) }} required>
                 <option value="Earning">Earning</option>
                 <option value="Deduction">Deduction</option>
               </select>
@@ -1487,13 +1576,17 @@ export default function Settings() {
             <div className="items-grid">
               {payHeadList.map(p => (
                 <div key={p.pay_id} className="item-card">
-                  <span>{p.head_name} ({p.head_type})</span>
+                  <span>{p.head_code} - {p.head_name} ({p.head_type})</span>
+                  {p.is_active === false && <span className="badge-inactive">Inactive</span>}
                   <div className="item-actions">
                     <button className="btn-icon" onClick={() => startEditPayHead(p)} title="Edit">
                       <Edit size={16} />
                     </button>
-                    <button className="btn-icon btn-icon-danger" onClick={() => deletePayHead(p.pay_id)} title="Delete">
-                      <Trash2 size={16} />
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => togglePayHeadActive(p.pay_id, p.is_active !== false)}
+                    >
+                      {p.is_active === false ? 'Activate' : 'Deactivate'}
                     </button>
                   </div>
                 </div>
@@ -1565,16 +1658,19 @@ export default function Settings() {
                 leaveTypeList.map(l => (
                   <div key={l.leave_type_id} className="item-card">
                     <span>
-                      {l.name} ({l.code}) {l.is_paid ? 'Paid' : 'Unpaid'}
+                      {l.leave_type_id} - {l.name} ({l.code}) {l.is_paid ? 'Paid' : 'Unpaid'}
                       {l.yearly_limit !== null ? ` - ${l.yearly_limit}/yr` : ''}
-                      {l.is_active === false ? ' - Inactive' : ''}
                     </span>
+                    {l.is_active === false && <span className="badge-inactive">Inactive</span>}
                     <div className="item-actions">
                       <button className="btn-icon" onClick={() => startEditLeaveType(l)} title="Edit">
                         <Edit size={16} />
                       </button>
-                      <button className="btn-icon btn-icon-danger" onClick={() => deleteLeaveType(l.leave_type_id)} title="Delete">
-                        <Trash2 size={16} />
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => toggleLeaveTypeActive(l.leave_type_id, l.is_active !== false)}
+                      >
+                        {l.is_active === false ? 'Activate' : 'Deactivate'}
                       </button>
                     </div>
                   </div>
@@ -1632,14 +1728,18 @@ export default function Settings() {
                 holidayList.map(h => (
                   <div key={h.holiday_id} className="item-card">
                     <span>
-                      {formatDate(h.holiday_date)} - {h.holiday_name} ({h.is_paid ? 'Paid' : 'Unpaid'})
+                      {h.holiday_id} - {formatDate(h.holiday_date)} - {h.holiday_name} ({h.is_paid ? 'Paid' : 'Unpaid'})
                     </span>
+                    {h.is_active === false && <span className="badge-inactive">Inactive</span>}
                     <div className="item-actions">
                       <button className="btn-icon" onClick={() => startEditHoliday(h)} title="Edit">
                         <Edit size={16} />
                       </button>
-                      <button className="btn-icon btn-icon-danger" onClick={() => deleteHoliday(h.holiday_id)} title="Delete">
-                        <Trash2 size={16} />
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => toggleHolidayActive(h.holiday_id, h.is_active !== false)}
+                      >
+                        {h.is_active === false ? 'Activate' : 'Deactivate'}
                       </button>
                     </div>
                   </div>
@@ -1819,17 +1919,20 @@ export default function Settings() {
                 ruleList.map(r => (
                   <div key={r.payroll_rule_id} className="item-card">
                     <span>
-                      {r.rule_name} — {r.expression_text}
+                      {r.payroll_rule_id} - {r.rule_name} — {r.expression_text}
                       {r.condition_expression ? ` (if: ${r.condition_expression})` : ''}
                       {r.targetPayHead?.head_name ? ` → ${r.targetPayHead.head_name}` : ''}
-                      {r.is_active === false ? ' (Inactive)' : ''}
                     </span>
+                    {r.is_active === false && <span className="badge-inactive">Inactive</span>}
                     <div className="item-actions">
                       <button className="btn-icon" onClick={() => startEditPayrollRule(r)} title="Edit">
                         <Edit size={16} />
                       </button>
-                      <button className="btn-icon btn-icon-danger" onClick={() => deletePayrollRule(r.payroll_rule_id)} title="Delete">
-                        <Trash2 size={16} />
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => togglePayrollRuleActive(r.payroll_rule_id, r.is_active !== false)}
+                      >
+                        {r.is_active === false ? 'Activate' : 'Deactivate'}
                       </button>
                     </div>
                   </div>

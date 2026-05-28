@@ -14,7 +14,7 @@ module.exports = defineConfig({
     ['html', { open: 'never', outputFolder: 'playwright-report' }]
   ],
   use: {
-    baseURL: 'http://127.0.0.1:5174',
+    baseURL: 'http://127.0.0.1:5173',
     headless: false,
     slowMo: parseInt(process.env.PW_SLOW_MO || '700'),
     screenshot: 'only-on-failure',

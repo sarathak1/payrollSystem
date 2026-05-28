@@ -1,20 +1,20 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useToast } from '../components/Toast'
-import ConfirmDialog from '../components/ConfirmDialog'
 
 export default function CompanySetup() {
   const navigate = useNavigate()
   const toast = useToast()
-  const [confirmDelete, setConfirmDelete] = useState(null)
   
   // Group Company State
-  const [gcid, setGcid] = useState('')
+  const [gcidInput, setGcidInput] = useState('')
+  const [gcidDirty, setGcidDirty] = useState(false)
   const [gname, setGname] = useState('')
   const [groupList, setGroupList] = useState([])
 
   // Sub Company State
-  const [scid, setScid] = useState('')
+  const [scidInput, setScidInput] = useState('')
+  const [scidDirty, setScidDirty] = useState(false)
   const [selectedGcid, setSelectedGcid] = useState('')
   const [sname, setSname] = useState('')
   const [country, setCountry] = useState('')
@@ -27,6 +27,8 @@ export default function CompanySetup() {
   // Branch State
   const [branchName, setBranchName] = useState('')
   const [branchScid, setBranchScid] = useState('')
+  const [brnIdInput, setBrnIdInput] = useState('')
+  const [brnIdDirty, setBrnIdDirty] = useState(false)
   const [branchList, setBranchList] = useState([])
 
   useEffect(() => {
@@ -48,17 +50,41 @@ export default function CompanySetup() {
     }
   }
 
+  const getNextId = (items, key, prefix, pad) => {
+    const maxValue = items.reduce((max, item) => {
+      const raw = item?.[key]
+      if (typeof raw !== 'string' || !raw.startsWith(prefix)) return max
+      const parsed = parseInt(raw.slice(prefix.length), 10)
+      if (Number.isNaN(parsed)) return max
+      return Math.max(max, parsed)
+    }, 0)
+    return `${prefix}${String(maxValue + 1).padStart(pad, '0')}`
+  }
+
+  useEffect(() => {
+    if (!brnIdDirty) setBrnIdInput(getNextId(branchList, 'brn_id', 'BR-', 4))
+  }, [branchList, brnIdDirty])
+
+  useEffect(() => {
+    if (!gcidDirty) setGcidInput(getNextId(groupList, 'g_cid', 'GC-', 4))
+  }, [groupList, gcidDirty])
+
+  useEffect(() => {
+    if (!scidDirty) setScidInput(getNextId(subList, 's_cmp_id', 'SC-', 4))
+  }, [subList, scidDirty])
+
   const addGroupCompany = async (e) => {
     e.preventDefault()
     const res = await fetch('/api/group-companies', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ g_cid: gcid, g_company_name: gname })
+      body: JSON.stringify({ g_cid: gcidInput.trim() || undefined, g_company_name: gname })
     })
     if (res.ok) {
       const r = await res.json()
       setGroupList(prev => [...prev, r])
-      setGcid('')
+      setGcidInput('')
+      setGcidDirty(false)
       setGname('')
     }
   }
@@ -69,7 +95,7 @@ export default function CompanySetup() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
-        s_cmp_id: scid, 
+        s_cmp_id: scidInput.trim() || undefined, 
         g_cid: selectedGcid, 
         s_company_name: sname,
         country,
@@ -82,7 +108,8 @@ export default function CompanySetup() {
     if (res.ok) {
       const r = await res.json()
       setSubList(prev => [...prev, r])
-      setScid('')
+      setScidInput('')
+      setScidDirty(false)
       setSelectedGcid('')
       setSname('')
       setCountry('')
@@ -98,58 +125,47 @@ export default function CompanySetup() {
     const res = await fetch('/api/branches', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ branch_name: branchName, s_cid: branchScid })
+      body: JSON.stringify({ brn_id: brnIdInput.trim() || undefined, branch_name: branchName, s_cid: branchScid })
     })
     if (res.ok) {
       const r = await res.json()
       setBranchList(prev => [...prev, r])
       setBranchName('')
+      setBrnIdInput('')
+      setBrnIdDirty(false)
       setBranchScid('')
     }
   }
 
-  const deleteGroupCompany = (gcid) => {
-    setConfirmDelete({ type: 'group', id: gcid, name: 'group company' })
-  }
 
-  const deleteSubCompany = (scid) => {
-    setConfirmDelete({ type: 'sub', id: scid, name: 'sub company' })
-  }
-
-  const deleteBranch = (brnId) => {
-    setConfirmDelete({ type: 'branch', id: brnId, name: 'branch' })
-  }
-
-  const handleConfirmDelete = async () => {
-    if (!confirmDelete) return
-    
-    let res
-    if (confirmDelete.type === 'group') {
-      res = await fetch(`/api/group-companies/${confirmDelete.id}`, { method: 'DELETE' })
-      if (res.ok) {
-        setGroupList(prev => prev.filter(g => g.g_cid !== confirmDelete.id))
-        toast.success('Group company deleted successfully')
-      } else {
-        toast.error('Failed to delete group company')
-      }
-    } else if (confirmDelete.type === 'sub') {
-      res = await fetch(`/api/sub-companies/${confirmDelete.id}`, { method: 'DELETE' })
-      if (res.ok) {
-        setSubList(prev => prev.filter(s => s.s_cmp_id !== confirmDelete.id))
-        toast.success('Sub company deleted successfully')
-      } else {
-        toast.error('Failed to delete sub company')
-      }
-    } else if (confirmDelete.type === 'branch') {
-      res = await fetch(`/api/branches/${confirmDelete.id}`, { method: 'DELETE' })
-      if (res.ok) {
-        setBranchList(prev => prev.filter(b => b.brn_id !== confirmDelete.id))
-        toast.success('Branch deleted successfully')
-      } else {
-        toast.error('Failed to delete branch')
-      }
+  const toggleGroupActive = async (gcid, isActive) => {
+    const res = await fetch(`/api/group-companies/${gcid}/toggle-active`, { method: 'PUT' })
+    if (res.ok) {
+      setGroupList(prev => prev.map(g => g.g_cid === gcid ? { ...g, is_active: !isActive } : g))
+      toast.success(isActive ? 'Group marked inactive' : 'Group activated')
+    } else {
+      toast.error('Failed to update status')
     }
-    setConfirmDelete(null)
+  }
+
+  const toggleSubActive = async (scid, isActive) => {
+    const res = await fetch(`/api/sub-companies/${scid}/toggle-active`, { method: 'PUT' })
+    if (res.ok) {
+      setSubList(prev => prev.map(s => s.s_cmp_id === scid ? { ...s, is_active: !isActive } : s))
+      toast.success(isActive ? 'Sub company marked inactive' : 'Sub company activated')
+    } else {
+      toast.error('Failed to update status')
+    }
+  }
+
+  const toggleBranchActive = async (brnId, isActive) => {
+    const res = await fetch(`/api/branches/${brnId}/toggle-active`, { method: 'PUT' })
+    if (res.ok) {
+      setBranchList(prev => prev.map(b => b.brn_id === brnId ? { ...b, is_active: !isActive } : b))
+      toast.success(isActive ? 'Branch marked inactive' : 'Branch activated')
+    } else {
+      toast.error('Failed to update status')
+    }
   }
 
   const handleNext = () => {
@@ -159,6 +175,17 @@ export default function CompanySetup() {
       toast.error('Please add at least one Group Company, Sub Company, and Branch before proceeding.')
     }
   }
+
+  // Filtered lists
+  const filteredGroups = gname.trim()
+    ? groupList.filter(g => g.g_company_name?.toLowerCase().includes(gname.trim().toLowerCase()))
+    : groupList
+  const filteredSubs = sname.trim()
+    ? subList.filter(s => s.s_company_name?.toLowerCase().includes(sname.trim().toLowerCase()))
+    : subList
+  const filteredBranches = branchName.trim()
+    ? branchList.filter(b => b.branch_name?.toLowerCase().includes(branchName.trim().toLowerCase()))
+    : branchList
 
   return (
     <div className="setup-page">
@@ -172,15 +199,16 @@ export default function CompanySetup() {
         <div className="setup-section">
           <h3>Group Companies</h3>
           <form onSubmit={addGroupCompany} className="setup-form">
-            <input placeholder="Group CID" value={gcid} onChange={e => setGcid(e.target.value)} required />
+            <input placeholder="Group CID (e.g. GC-0001)" value={gcidInput} onChange={e => { setGcidInput(e.target.value.toUpperCase()); setGcidDirty(true) }} required />
             <input placeholder="Company Name" value={gname} onChange={e => setGname(e.target.value)} required />
             <button type="submit" className="btn btn-primary">Add Group Company</button>
           </form>
           <div className="list-container">
-            {groupList.map(g => (
-              <div key={g.g_cid} className="list-item">
+            {filteredGroups.map(g => (
+              <div key={g.g_cid} className={`list-item ${g.is_active === false ? 'inactive-item' : ''}`}>
                 <span><strong>{g.g_cid}</strong> - {g.g_company_name}</span>
-                <button className="btn-icon btn-icon-danger" onClick={() => deleteGroupCompany(g.g_cid)}>×</button>
+                {g.is_active === false && <span className="badge-inactive">Inactive</span>}
+                <button className="btn btn-secondary btn-sm" onClick={() => toggleGroupActive(g.g_cid, g.is_active !== false)}>{g.is_active === false ? 'Activate' : 'Deactivate'}</button>
               </div>
             ))}
           </div>
@@ -190,7 +218,7 @@ export default function CompanySetup() {
         <div className="setup-section">
           <h3>Sub Companies</h3>
           <form onSubmit={addSubCompany} className="setup-form">
-            <input placeholder="Sub CID" value={scid} onChange={e => setScid(e.target.value)} required />
+            <input placeholder="Sub CID (e.g. SC-0001)" value={scidInput} onChange={e => { setScidInput(e.target.value.toUpperCase()); setScidDirty(true) }} required />
             <select value={selectedGcid} onChange={e => setSelectedGcid(e.target.value)} required>
               <option value="">Select Group Company</option>
               {groupList.map(g => (
@@ -206,10 +234,11 @@ export default function CompanySetup() {
             <button type="submit" className="btn btn-primary">Add Sub Company</button>
           </form>
           <div className="list-container">
-            {subList.map(s => (
-              <div key={s.s_cmp_id} className="list-item">
+            {filteredSubs.map(s => (
+              <div key={s.s_cmp_id} className={`list-item ${s.is_active === false ? 'inactive-item' : ''}`}>
                 <span><strong>{s.s_cmp_id}</strong> - {s.s_company_name}</span>
-                <button className="btn-icon btn-icon-danger" onClick={() => deleteSubCompany(s.s_cmp_id)}>×</button>
+                {s.is_active === false && <span className="badge-inactive">Inactive</span>}
+                <button className="btn btn-secondary btn-sm" onClick={() => toggleSubActive(s.s_cmp_id, s.is_active !== false)}>{s.is_active === false ? 'Activate' : 'Deactivate'}</button>
               </div>
             ))}
           </div>
@@ -219,6 +248,11 @@ export default function CompanySetup() {
         <div className="setup-section">
           <h3>Branches</h3>
           <form onSubmit={addBranch} className="setup-form">
+            <input
+              placeholder="Branch ID (e.g. BR-0001)"
+              value={brnIdInput}
+              onChange={e => { setBrnIdInput(e.target.value.toUpperCase()); setBrnIdDirty(true) }}
+            />
             <input placeholder="Branch Name" value={branchName} onChange={e => setBranchName(e.target.value)} required />
             <select value={branchScid} onChange={e => setBranchScid(e.target.value)} required>
               <option value="">Select Sub Company</option>
@@ -229,10 +263,11 @@ export default function CompanySetup() {
             <button type="submit" className="btn btn-primary">Add Branch</button>
           </form>
           <div className="list-container">
-            {branchList.map(b => (
-              <div key={b.brn_id} className="list-item">
-                <span>{b.branch_name}</span>
-                <button className="btn-icon btn-icon-danger" onClick={() => deleteBranch(b.brn_id)}>×</button>
+            {filteredBranches.map(b => (
+              <div key={b.brn_id} className={`list-item ${b.is_active === false ? 'inactive-item' : ''}`}>
+                <span>{b.brn_id} - {b.branch_name}</span>
+                {b.is_active === false && <span className="badge-inactive">Inactive</span>}
+                <button className="btn btn-secondary btn-sm" onClick={() => toggleBranchActive(b.brn_id, b.is_active !== false)}>{b.is_active === false ? 'Activate' : 'Deactivate'}</button>
               </div>
             ))}
           </div>
@@ -243,15 +278,6 @@ export default function CompanySetup() {
         <button onClick={handleNext} className="btn btn-primary">Next: Masters Setup →</button>
       </div>
 
-      <ConfirmDialog
-        isOpen={!!confirmDelete}
-        onCancel={() => setConfirmDelete(null)}
-        onConfirm={handleConfirmDelete}
-        title="Confirm Delete"
-        message={`Are you sure you want to delete this ${confirmDelete?.name}?`}
-        variant="danger"
-        confirmText="Delete"
-      />
     </div>
   )
 }
