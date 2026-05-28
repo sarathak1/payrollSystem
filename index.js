@@ -1355,6 +1355,21 @@ app.put('/api/attendance/:attendance_id', async (req, res) => {
   try {
     const id = parseInt(req.params.attendance_id);
     const { status, hours_worked, approved_by, remarks, leave_type_id } = req.body;
+    // Block edits on attendance linked to an approved leave request
+    const existing = await prisma.attendance.findUnique({ where: { attendance_id: id } });
+    if (existing?.leave_type_id) {
+      const approvedLeave = await prisma.leaveRequest.findFirst({
+        where: {
+          emp_id: existing.emp_id,
+          status: 'Approved',
+          from_date: { lte: existing.date },
+          to_date: { gte: existing.date }
+        }
+      });
+      if (approvedLeave) {
+        return res.status(409).json({ error: 'This attendance is linked to an approved leave request and cannot be modified.' });
+      }
+    }
     const updated = await prisma.attendance.update({
       where: { attendance_id: id },
       data: {
@@ -1386,6 +1401,17 @@ app.delete('/api/attendance/:attendance_id', async (req, res) => {
 app.post('/api/salary-structure', async (req, res) => {
   try {
     const { emp_id, pay_head_name, pay_head_type, amount, is_percentage, percentage, effective_from } = req.body;
+    if (!emp_id || !pay_head_name || !pay_head_type || !effective_from) {
+      return res.status(400).json({ error: 'emp_id, pay_head_name, pay_head_type, effective_from are required' });
+    }
+    const effectiveDate = new Date(effective_from);
+    // Close existing open entry for the same emp + pay_head (set effective_to = day before new date)
+    const prevDay = new Date(effectiveDate);
+    prevDay.setDate(prevDay.getDate() - 1);
+    await prisma.salaryStructure.updateMany({
+      where: { emp_id, pay_head_name, effective_to: null },
+      data: { effective_to: prevDay }
+    });
     const structure = await prisma.salaryStructure.create({
       data: {
         emp_id,
@@ -1394,7 +1420,7 @@ app.post('/api/salary-structure', async (req, res) => {
         amount: parseFloat(amount),
         is_percentage: is_percentage || false,
         percentage: percentage ? parseFloat(percentage) : null,
-        effective_from: new Date(effective_from)
+        effective_from: effectiveDate
       }
     });
     res.status(201).json(structure);
@@ -1411,6 +1437,26 @@ app.get('/api/salary-structure/:emp_id', async (req, res) => {
       orderBy: { pay_head_type: 'asc' }
     });
     res.json(structure);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/salary-structure/:emp_id/history', async (req, res) => {
+  try {
+    const emp_id = req.params.emp_id;
+    const all = await prisma.salaryStructure.findMany({
+      where: { emp_id },
+      orderBy: [{ effective_from: 'desc' }, { pay_head_type: 'asc' }]
+    });
+    // Group by effective_from date string
+    const grouped = {};
+    all.forEach(row => {
+      const key = row.effective_from.toISOString().split('T')[0];
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push(row);
+    });
+    res.json(grouped);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1582,6 +1628,39 @@ app.get('/api/leave-requests', async (req, res) => {
   }
 });
 
+app.delete('/api/leave-requests/:leave_request_id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.leave_request_id);
+    const request = await prisma.leaveRequest.findUnique({ where: { leave_request_id: id } });
+    if (!request) return res.status(404).json({ error: 'Leave request not found' });
+    if (request.status === 'Approved') {
+      return res.status(409).json({ error: 'Approved leave requests cannot be deleted.' });
+    }
+    await prisma.leaveRequest.delete({ where: { leave_request_id: id } });
+    res.status(204).send();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/leave-requests/:leave_request_id/reject', async (req, res) => {
+  try {
+    const id = parseInt(req.params.leave_request_id);
+    const request = await prisma.leaveRequest.findUnique({ where: { leave_request_id: id } });
+    if (!request) return res.status(404).json({ error: 'Leave request not found' });
+    if (request.status === 'Approved') {
+      return res.status(409).json({ error: 'Approved leave requests cannot be rejected after approval.' });
+    }
+    const rejected = await prisma.leaveRequest.update({
+      where: { leave_request_id: id },
+      data: { status: 'Rejected' }
+    });
+    res.json(rejected);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.put('/api/leave-requests/:leave_request_id/approve', async (req, res) => {
   try {
     const id = parseInt(req.params.leave_request_id);
@@ -1699,6 +1778,35 @@ app.post('/api/states/seed', async (req, res) => {
     ];
     const created = await prisma.state.createMany({ data: states });
     res.status(201).json({ message: 'States seeded successfully', count: created.count });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/attendance/bulk-default', async (req, res) => {
+  try {
+    const { month, year, g_cid, s_cid, brn_id } = req.body;
+    if (!month || !year) return res.status(400).json({ error: 'month and year are required' });
+
+    const defaultStatus = await getAttendanceDefaultStatus();
+    const empWhere = buildEmployeeWhereFromFilters({ g_cid, s_cid, brn_id });
+    const employees = await prisma.employee.findMany({ where: empWhere, select: { emp_id: true } });
+
+    const daysInMonth = new Date(year, month, 0).getDate();
+    let created = 0;
+    for (const emp of employees) {
+      for (let d = 1; d <= daysInMonth; d++) {
+        const date = new Date(year, month - 1, d);
+        const existing = await prisma.attendance.findFirst({ where: { emp_id: emp.emp_id, date } });
+        if (!existing) {
+          await prisma.attendance.create({
+            data: { emp_id: emp.emp_id, date, status: defaultStatus }
+          });
+          created++;
+        }
+      }
+    }
+    res.json({ created, defaultStatus });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

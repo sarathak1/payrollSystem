@@ -1,137 +1,271 @@
 import React, { useState, useEffect } from 'react'
+import { Edit, Trash2 } from 'lucide-react'
 import { useToast } from '../components/Toast'
+import ConfirmDialog from '../components/ConfirmDialog'
 
-export default function SubCompanies(){
+export default function SubCompanies() {
   const toast = useToast()
+
+  const [groups, setGroups] = useState([])
+  const [list, setList] = useState([])
+
+  // Form fields
+  const [scid, setScid] = useState('')
   const [gcid, setGcid] = useState('')
   const [sname, setSname] = useState('')
-  const [list, setList] = useState([])
-  const [groups, setGroups] = useState([])
-  const [nameError, setNameError] = useState('')
+  const [empPrefix, setEmpPrefix] = useState('')
+  const [empSuffix, setEmpSuffix] = useState('')
+  const [comPrefix, setComPrefix] = useState('')
+  const [comSuffix, setComSuffix] = useState('')
+  const [empIdStart, setEmpIdStart] = useState('')
+
+  const [editing, setEditing] = useState(null)
+  const [confirmDelete, setConfirmDelete] = useState(null)
 
   useEffect(() => {
     fetch('/api/group-companies')
       .then(r => r.json())
-      .then(d => Array.isArray(d) ? setGroups(d) : setGroups([]))
+      .then(d => setGroups(Array.isArray(d) ? d : []))
       .catch(() => setGroups([]))
-  }, [])
-
-  useEffect(() => {
     fetch('/api/sub-companies')
       .then(r => r.json())
-      .then(d => Array.isArray(d) ? setList(d) : setList([]))
+      .then(d => setList(Array.isArray(d) ? d : []))
       .catch(() => setList([]))
   }, [])
 
-  const checkNameExists = async (name, groupCid) => {
-    if (!name || !groupCid) {
-      setNameError('')
-      return
-    }
-    try {
-      const res = await fetch(`/api/sub-companies/check?name=${encodeURIComponent(name)}&gcid=${groupCid}`)
-      const data = await res.json()
-      if (data.exists) {
-        setNameError('A sub company with this name already exists in the selected group')
-      } else {
-        setNameError('')
-      }
-    } catch (err) {
-      console.error('Error checking name:', err)
-    }
+  const resetForm = () => {
+    setScid('')
+    setGcid('')
+    setSname('')
+    setEmpPrefix('')
+    setEmpSuffix('')
+    setComPrefix('')
+    setComSuffix('')
+    setEmpIdStart('')
+    setEditing(null)
   }
 
-  const handleNameChange = (e) => {
-    setSname(e.target.value)
-    setNameError('')
-    // Debounce the check
-    clearTimeout(window.nameCheckTimeout)
-    window.nameCheckTimeout = setTimeout(() => {
-      checkNameExists(e.target.value, gcid)
-    }, 500)
-  }
-
-  const handleGroupChange = (e) => {
-    setGcid(e.target.value)
-    // Re-check name with new group
-    if (sname) {
-      clearTimeout(window.nameCheckTimeout)
-      window.nameCheckTimeout = setTimeout(() => {
-        checkNameExists(sname, e.target.value)
-      }, 500)
-    }
+  const startEdit = (s) => {
+    setEditing(s)
+    setScid(s.s_cmp_id)
+    setGcid(s.g_cid)
+    setSname(s.s_company_name)
+    setEmpPrefix(s.emp_prefix || '')
+    setEmpSuffix(s.emp_suffix || '')
+    setComPrefix(s.com_prefix || '')
+    setComSuffix(s.com_suffix || '')
+    setEmpIdStart(s.emp_id_start != null ? String(s.emp_id_start) : '')
   }
 
   const submit = async (e) => {
     e.preventDefault()
-    if (nameError) {
-      toast.error('Please fix the error before submitting')
-      return
+    const payload = {
+      g_cid: gcid,
+      s_company_name: sname,
+      emp_prefix: empPrefix || null,
+      emp_suffix: empSuffix || null,
+      com_prefix: comPrefix || null,
+      com_suffix: comSuffix || null,
+      emp_id_start: empIdStart ? parseInt(empIdStart) : null,
     }
-    const res = await fetch('/api/sub-companies', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ g_cid: gcid, s_company_name: sname })
-    })
-    if (res.ok) {
-      const r = await res.json()
-      setList(prev => [...prev, r])
-      setGcid('')
-      setSname('')
-      setNameError('')
-      toast.success('Sub company added successfully')
+
+    if (editing) {
+      const res = await fetch(`/api/sub-companies/${editing.s_cmp_id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      if (res.ok) {
+        const r = await res.json()
+        setList(prev => prev.map(s => s.s_cmp_id === editing.s_cmp_id ? r : s))
+        resetForm()
+        toast.success('Sub company updated')
+      } else {
+        toast.error('Failed to update sub company')
+      }
     } else {
-      const err = await res.json().catch(() => ({}))
-      toast.error(err.message || 'Failed to add sub company')
+      const res = await fetch('/api/sub-companies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ s_cmp_id: scid, ...payload }),
+      })
+      if (res.ok) {
+        const r = await res.json()
+        setList(prev => [...prev, r])
+        resetForm()
+        toast.success('Sub company added')
+      } else {
+        toast.error('Failed to add sub company')
+      }
     }
   }
 
-  const toggleActive = async (sCmpId, isActive) => {
-    const res = await fetch(`/api/sub-companies/${sCmpId}/toggle-active`, { method: 'PUT' })
+  const handleDelete = async () => {
+    const id = confirmDelete
+    const res = await fetch(`/api/sub-companies/${id}`, { method: 'DELETE' })
     if (res.ok) {
-      setList(prev => prev.map(s => s.s_cmp_id === sCmpId ? { ...s, is_active: !isActive } : s))
-      toast.success(isActive ? 'Record marked as inactive' : 'Record activated')
+      setList(prev => prev.filter(s => s.s_cmp_id !== id))
+      toast.success('Sub company deleted')
     } else {
-      toast.error('Failed to update status')
+      toast.error('Failed to delete sub company')
     }
+    setConfirmDelete(null)
   }
-
-  const filterValue = sname.trim().toLowerCase()
-  const filteredList = filterValue
-    ? list.filter(s => s.s_company_name?.toLowerCase().includes(filterValue))
-    : list
 
   return (
-    <div className="card">
-      <h3>Sub Companies</h3>
-      <form onSubmit={submit} className="form">
-        <select value={gcid} onChange={handleGroupChange} required>
-          <option value="">Select Group CID</option>
-          {groups.map(g => (<option key={g.g_cid} value={g.g_cid}>{g.g_cid} - {g.g_company_name}</option>))}
-        </select>
-        <input
-          placeholder="Sub Company Name"
-          value={sname}
-          onChange={handleNameChange}
-          required
-        />
-        {nameError && <span className="error-text">{nameError}</span>}
-        <button type="submit" disabled={!!nameError}>Add</button>
-      </form>
-      <ul>
-        {filteredList.map((s) => (
-          <li key={s.s_cmp_id} className={`list-item ${s.is_active === false ? 'inactive-item' : ''}`}>
-            <span>{s.s_cmp_id} - {s.s_company_name}</span>
-            {s.is_active === false && <span className="badge-inactive">Inactive</span>}
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={() => toggleActive(s.s_cmp_id, s.is_active !== false)}
-            >
-              {s.is_active === false ? 'Activate' : 'Deactivate'}
+    <div className="page-container">
+      <div className="page-header">
+        <h1>Sub Companies</h1>
+      </div>
+
+      <div className="card" style={{ marginBottom: '24px' }}>
+        <h3>{editing ? 'Edit Sub Company' : 'Add Sub Company'}</h3>
+        <form onSubmit={submit}>
+          <div className="form-row">
+            <div className="form-group">
+              <label>Sub Company ID *</label>
+              <input
+                placeholder="e.g. SC001"
+                value={scid}
+                onChange={e => setScid(e.target.value)}
+                required
+                disabled={!!editing}
+              />
+            </div>
+            <div className="form-group">
+              <label>Sub Company Name *</label>
+              <input
+                placeholder="Full company name"
+                value={sname}
+                onChange={e => setSname(e.target.value)}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label>Group Company *</label>
+              <select value={gcid} onChange={e => setGcid(e.target.value)} required>
+                <option value="">Select Group Company</option>
+                {groups.map(g => (
+                  <option key={g.g_cid} value={g.g_cid}>{g.g_cid} - {g.g_company_name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div className="form-group">
+              <label>Employee ID Prefix <span style={{ fontWeight: 400, color: '#64748b' }}>(max 4 chars)</span></label>
+              <input
+                placeholder="e.g. EMP"
+                value={empPrefix}
+                onChange={e => setEmpPrefix(e.target.value.toUpperCase().slice(0, 4))}
+                maxLength={4}
+                title="Prepended to every generated employee ID"
+              />
+            </div>
+            <div className="form-group">
+              <label>Employee ID Suffix <span style={{ fontWeight: 400, color: '#64748b' }}>(max 4 chars)</span></label>
+              <input
+                placeholder="e.g. A"
+                value={empSuffix}
+                onChange={e => setEmpSuffix(e.target.value.toUpperCase().slice(0, 4))}
+                maxLength={4}
+                title="Appended to every generated employee ID"
+              />
+            </div>
+            <div className="form-group">
+              <label>Company Prefix <span style={{ fontWeight: 400, color: '#64748b' }}>(max 4 chars)</span></label>
+              <input
+                placeholder="e.g. CO"
+                value={comPrefix}
+                onChange={e => setComPrefix(e.target.value.toUpperCase().slice(0, 4))}
+                maxLength={4}
+              />
+            </div>
+            <div className="form-group">
+              <label>Company Suffix <span style={{ fontWeight: 400, color: '#64748b' }}>(max 4 chars)</span></label>
+              <input
+                placeholder="e.g. X"
+                value={comSuffix}
+                onChange={e => setComSuffix(e.target.value.toUpperCase().slice(0, 4))}
+                maxLength={4}
+              />
+            </div>
+            <div className="form-group">
+              <label>Employee ID Start Number</label>
+              <input
+                type="number"
+                placeholder="e.g. 1"
+                value={empIdStart}
+                onChange={e => setEmpIdStart(e.target.value)}
+                min={1}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+            <button type="submit" className="btn btn-primary">
+              {editing ? 'Update Sub Company' : 'Add Sub Company'}
             </button>
-          </li>
-        ))}
-      </ul>
+            {editing && (
+              <button type="button" className="btn btn-secondary" onClick={resetForm}>Cancel</button>
+            )}
+          </div>
+        </form>
+      </div>
+
+      <div className="card">
+        <h3>Sub Companies List</h3>
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Name</th>
+              <th>Group</th>
+              <th>Emp Prefix</th>
+              <th>Emp Suffix</th>
+              <th>Com Prefix</th>
+              <th>ID Start</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.length === 0 ? (
+              <tr><td colSpan={8} style={{ textAlign: 'center', color: '#94a3b8' }}>No sub companies found</td></tr>
+            ) : list.map(s => {
+              const group = groups.find(g => g.g_cid === s.g_cid)
+              return (
+                <tr key={s.s_cmp_id}>
+                  <td>{s.s_cmp_id}</td>
+                  <td>{s.s_company_name}</td>
+                  <td>{group?.g_company_name || s.g_cid}</td>
+                  <td>{s.emp_prefix || '—'}</td>
+                  <td>{s.emp_suffix || '—'}</td>
+                  <td>{s.com_prefix || '—'}</td>
+                  <td>{s.emp_id_start != null ? s.emp_id_start : '—'}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: '4px' }}>
+                      <button className="btn-icon" onClick={() => startEdit(s)} title="Edit">
+                        <Edit size={16} />
+                      </button>
+                      <button className="btn-icon btn-icon-danger" onClick={() => setConfirmDelete(s.s_cmp_id)} title="Delete">
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <ConfirmDialog
+        isOpen={!!confirmDelete}
+        message="Delete this sub company? This cannot be undone."
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </div>
   )
 }

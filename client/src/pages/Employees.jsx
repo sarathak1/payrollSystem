@@ -29,6 +29,9 @@ export default function Employees() {
   const [filterGroup, setFilterGroup] = useState('')
   const [filterSubCompany, setFilterSubCompany] = useState('')
   const [filterBranch, setFilterBranch] = useState('')
+  const [salaryEffectiveFrom, setSalaryEffectiveFrom] = useState(new Date().toISOString().split('T')[0])
+  const [salaryHistory, setSalaryHistory] = useState({})
+  const [showSalaryHistory, setShowSalaryHistory] = useState(false)
 
   // Payroll method history
   const [showMethodModal, setShowMethodModal] = useState(false)
@@ -121,8 +124,11 @@ export default function Employees() {
           percentage: ''
         }
       })
-      
       setSalaryData(initialSalaryData)
+      // Fetch salary history too
+      fetch(`/api/salary-structure/${empId}/history`).then(r => r.json()).then(h => setSalaryHistory(h)).catch(() => setSalaryHistory({}))
+      setSalaryEffectiveFrom(new Date().toISOString().split('T')[0])
+      setShowSalaryHistory(false)
       const emp = employees.find(e => e.emp_id === empId)
       setSelectedEmployee(emp)
       // Fetch payroll rules for this employee's sub company
@@ -285,7 +291,7 @@ export default function Employees() {
           amount: item.is_percentage ? 0 : parseFloat(item.amount),
           is_percentage: item.is_percentage,
           percentage: item.is_percentage ? parseFloat(item.percentage) : null,
-          effective_from: selectedEmployee.payroll_start_date
+          effective_from: salaryEffectiveFrom
         }
         
         return fetch('/api/salary-structure', {
@@ -321,7 +327,15 @@ export default function Employees() {
             <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
           ))}
         </select>
-        <select value={filterSubCompany} onChange={(e) => { setFilterSubCompany(e.target.value); setFilterBranch('') }}>
+        <select value={filterSubCompany} onChange={(e) => {
+          const scid = e.target.value
+          setFilterSubCompany(scid)
+          setFilterBranch('')
+          if (scid) {
+            const sub = subCompanies.find(sc => sc.s_cmp_id === scid)
+            if (sub?.g_cid) setFilterGroup(sub.g_cid)
+          }
+        }}>
           <option value="">All Sub Companies</option>
           {subCompanies
             .filter(sc => !filterGroup || sc.g_cid === filterGroup)
@@ -329,7 +343,18 @@ export default function Employees() {
               <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
             ))}
         </select>
-        <select value={filterBranch} onChange={(e) => setFilterBranch(e.target.value)}>
+        <select value={filterBranch} onChange={(e) => {
+          const brn = e.target.value
+          setFilterBranch(brn)
+          if (brn) {
+            const branch = branches.find(b => String(b.brn_id) === String(brn))
+            if (branch?.s_cid) {
+              setFilterSubCompany(branch.s_cid)
+              const sub = subCompanies.find(sc => sc.s_cmp_id === branch.s_cid)
+              if (sub?.g_cid) setFilterGroup(sub.g_cid)
+            }
+          }
+        }}>
           <option value="">All Branches</option>
           {branches
             .filter(b => !filterSubCompany || b.s_cid === filterSubCompany)
@@ -629,6 +654,47 @@ export default function Employees() {
             <div className="modal-header">
               <h2>Edit Salary Structure</h2>
               <p>Employee: {selectedEmployee?.emp_id} | PAN: {selectedEmployee?.pan}</p>
+              <div style={{display:'flex',alignItems:'center',gap:'12px',marginTop:'8px',flexWrap:'wrap'}}>
+                <label style={{fontWeight:500,fontSize:'0.9rem'}}>Effective From *</label>
+                <input
+                  type="date"
+                  value={salaryEffectiveFrom}
+                  onChange={e => setSalaryEffectiveFrom(e.target.value)}
+                  required
+                  style={{border:'1px solid #d1d5db',borderRadius:'6px',padding:'4px 8px',fontSize:'0.9rem'}}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowSalaryHistory(v => !v)}
+                  className="btn btn-secondary"
+                  style={{fontSize:'0.8rem',padding:'4px 10px'}}
+                >
+                  {showSalaryHistory ? 'Hide History' : 'View History'}
+                </button>
+              </div>
+              {showSalaryHistory && (
+                <div style={{marginTop:'10px',maxHeight:'200px',overflowY:'auto',background:'#f8fafc',borderRadius:'8px',border:'1px solid #e2e8f0',padding:'8px'}}>
+                  {Object.keys(salaryHistory).length === 0 ? (
+                    <p style={{color:'#6b7280',fontSize:'0.85rem'}}>No history found.</p>
+                  ) : Object.entries(salaryHistory).map(([date, rows]) => (
+                    <div key={date} style={{marginBottom:'8px'}}>
+                      <div style={{fontWeight:600,fontSize:'0.85rem',color:'#374151',marginBottom:'4px'}}>w.e.f. {date}</div>
+                      <table style={{width:'100%',fontSize:'0.8rem',borderCollapse:'collapse'}}>
+                        <tbody>
+                          {rows.map(r => (
+                            <tr key={r.structure_id}>
+                              <td style={{padding:'2px 6px'}}>{r.pay_head_name}</td>
+                              <td style={{padding:'2px 6px'}}>{r.pay_head_type}</td>
+                              <td style={{padding:'2px 6px'}}>{r.is_percentage ? `${r.percentage}%` : `₹${r.amount}`}</td>
+                              <td style={{padding:'2px 6px',color:'#6b7280'}}>{r.effective_to ? `→ ${r.effective_to.split('T')[0]}` : '(current)'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             
             <div className="modal-body">

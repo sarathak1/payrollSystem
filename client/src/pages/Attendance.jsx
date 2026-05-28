@@ -22,6 +22,8 @@ export default function Attendance() {
   const [filterBranch, setFilterBranch] = useState('')
 
   const [leaveTypes, setLeaveTypes] = useState([])
+  const [defaultStatus, setDefaultStatus] = useState('Present')
+  const [bulkMarking, setBulkMarking] = useState(false)
 
   useEffect(() => {
     const saved = JSON.parse(localStorage.getItem('screenFilters') || '{}')
@@ -30,6 +32,14 @@ export default function Attendance() {
     setFilterBranch(saved.brn_id ? String(saved.brn_id) : '')
     fetchFilterData()
     fetch('/api/leave-types').then(r => r.json()).then(data => setLeaveTypes(Array.isArray(data) ? data : [])).catch(() => {})
+    // Fetch attendance default status from settings
+    fetch('/api/settings').then(r => r.json()).then(data => {
+      const setting = Array.isArray(data) ? data.find(s => s.setting_key === 'attendance_default_status') : null
+      if (setting?.setting_value) {
+        setDefaultStatus(setting.setting_value)
+        setStatus(setting.setting_value)
+      }
+    }).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -85,6 +95,32 @@ export default function Attendance() {
       setAttendanceList(Array.isArray(data) ? data : [])
     } catch (err) {
       console.error('Error fetching attendance:', err)
+    }
+  }
+
+  const handleBulkDefault = async () => {
+    setBulkMarking(true)
+    try {
+      const body = { month: selectedMonth, year: selectedYear }
+      if (filterGroup) body.g_cid = filterGroup
+      if (filterSubCompany) body.s_cid = filterSubCompany
+      if (filterBranch) body.brn_id = parseInt(filterBranch)
+      const res = await fetch('/api/attendance/bulk-default', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(`Bulk marked ${data.created} records as "${data.defaultStatus}"`)
+        fetchAttendance()
+      } else {
+        toast.error(data.error || 'Bulk mark failed')
+      }
+    } catch (err) {
+      toast.error(`Error: ${err.message}`)
+    } finally {
+      setBulkMarking(false)
     }
   }
 
@@ -166,7 +202,15 @@ export default function Attendance() {
             <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
           ))}
         </select>
-        <select value={filterSubCompany} onChange={(e) => { setFilterSubCompany(e.target.value); setFilterBranch('') }}>
+        <select value={filterSubCompany} onChange={(e) => {
+          const scid = e.target.value
+          setFilterSubCompany(scid)
+          setFilterBranch('')
+          if (scid) {
+            const sub = subCompanies.find(sc => sc.s_cmp_id === scid)
+            if (sub?.g_cid) setFilterGroup(sub.g_cid)
+          }
+        }}>
           <option value="">All Sub Companies</option>
           {subCompanies
             .filter(sc => !filterGroup || sc.g_cid === filterGroup)
@@ -174,7 +218,18 @@ export default function Attendance() {
               <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
             ))}
         </select>
-        <select value={filterBranch} onChange={(e) => setFilterBranch(e.target.value)}>
+        <select value={filterBranch} onChange={(e) => {
+          const brn = e.target.value
+          setFilterBranch(brn)
+          if (brn) {
+            const branch = branches.find(b => String(b.brn_id) === String(brn))
+            if (branch?.s_cid) {
+              setFilterSubCompany(branch.s_cid)
+              const sub = subCompanies.find(sc => sc.s_cmp_id === branch.s_cid)
+              if (sub?.g_cid) setFilterGroup(sub.g_cid)
+            }
+          }
+        }}>
           <option value="">All Branches</option>
           {branches
             .filter(b => !filterSubCompany || b.s_cid === filterSubCompany)
@@ -254,19 +309,29 @@ export default function Attendance() {
         <div className="attendance-list-section">
           <div className="list-header">
             <h2>Attendance Records</h2>
-            <div className="month-filter">
-              <select value={selectedMonth} onChange={(e) => setSelectedMonth(parseInt(e.target.value))}>
-                {[1,2,3,4,5,6,7,8,9,10,11,12].map(m => (
-                  <option key={m} value={m}>
-                    {new Date(2024, m-1).toLocaleString('default', { month: 'long' })}
-                  </option>
-                ))}
-              </select>
-              <select value={selectedYear} onChange={(e) => setSelectedYear(parseInt(e.target.value))}>
-                {[2024, 2025, 2026].map(y => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
+            <div style={{display:'flex',gap:'8px',alignItems:'center',flexWrap:'wrap'}}>
+              <button
+                onClick={handleBulkDefault}
+                disabled={bulkMarking}
+                className="btn btn-secondary"
+                title={`Mark all unmarked employees as "${defaultStatus}" for ${selectedMonth}/${selectedYear}`}
+              >
+                {bulkMarking ? 'Marking...' : `Bulk Mark All as "${defaultStatus}"`}
+              </button>
+              <div className="month-filter">
+                <select value={selectedMonth} onChange={(e) => setSelectedMonth(parseInt(e.target.value))}>
+                  {[1,2,3,4,5,6,7,8,9,10,11,12].map(m => (
+                    <option key={m} value={m}>
+                      {new Date(2024, m-1).toLocaleString('default', { month: 'long' })}
+                    </option>
+                  ))}
+                </select>
+                <select value={selectedYear} onChange={(e) => setSelectedYear(parseInt(e.target.value))}>
+                  {[2024, 2025, 2026].map(y => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
