@@ -198,7 +198,7 @@ export default function Attendance() {
       <div className="filters-row">
         <select value={filterGroup} onChange={(e) => { setFilterGroup(e.target.value); setFilterSubCompany(''); setFilterBranch('') }}>
           <option value="">All Group Companies</option>
-          {groups.map(g => (
+          {groups.filter(g => g.is_active !== false).map(g => (
             <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
           ))}
         </select>
@@ -213,7 +213,7 @@ export default function Attendance() {
         }}>
           <option value="">All Sub Companies</option>
           {subCompanies
-            .filter(sc => !filterGroup || sc.g_cid === filterGroup)
+            .filter(sc => (!filterGroup || sc.g_cid === filterGroup) && sc.is_active !== false)
             .map(sc => (
               <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
             ))}
@@ -232,7 +232,7 @@ export default function Attendance() {
         }}>
           <option value="">All Branches</option>
           {branches
-            .filter(b => !filterSubCompany || b.s_cid === filterSubCompany)
+            .filter(b => (!filterSubCompany || b.s_cid === filterSubCompany) && b.is_active !== false)
             .map(b => (
               <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
             ))}
@@ -248,7 +248,7 @@ export default function Attendance() {
               <label>Employee *</label>
               <select value={selectedEmp} onChange={(e) => setSelectedEmp(e.target.value)} required>
                 <option value="">Select Employee</option>
-                {employees.map(emp => (
+                {employees.filter(emp => emp.is_active !== false).map(emp => (
                   <option key={emp.emp_id} value={emp.emp_id}>
                     {emp.emp_id} - {emp.pan}
                   </option>
@@ -274,7 +274,7 @@ export default function Attendance() {
                 <option value="PaidLeave">Paid Leave</option>
                 <option value="Sunday">Sunday</option>
                 <option value="Holiday">Holiday</option>
-                {leaveTypes.map(lt => (
+                {leaveTypes.filter(lt => lt.is_active !== false).map(lt => (
                   <option key={lt.leave_type_id} value={`Leave-${lt.leave_type_id}`}>Leave - {lt.name}</option>
                 ))}
               </select>

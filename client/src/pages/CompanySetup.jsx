@@ -221,7 +221,7 @@ export default function CompanySetup() {
             <input placeholder="Sub CID (e.g. SC-0001)" value={scidInput} onChange={e => { setScidInput(e.target.value.toUpperCase()); setScidDirty(true) }} required />
             <select value={selectedGcid} onChange={e => setSelectedGcid(e.target.value)} required>
               <option value="">Select Group Company</option>
-              {groupList.map(g => (
+              {groupList.filter(g => g.is_active !== false).map(g => (
                 <option key={g.g_cid} value={g.g_cid}>{g.g_cid} - {g.g_company_name}</option>
               ))}
             </select>
@@ -256,7 +256,7 @@ export default function CompanySetup() {
             <input placeholder="Branch Name" value={branchName} onChange={e => setBranchName(e.target.value)} required />
             <select value={branchScid} onChange={e => setBranchScid(e.target.value)} required>
               <option value="">Select Sub Company</option>
-              {subList.map(s => (
+              {subList.filter(s => s.is_active !== false).map(s => (
                 <option key={s.s_cmp_id} value={s.s_cmp_id}>{s.s_cmp_id} - {s.s_company_name}</option>
               ))}
             </select>

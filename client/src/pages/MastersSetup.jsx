@@ -310,7 +310,7 @@ export default function MastersSetup() {
             <input placeholder="Designation Name" value={desigName} onChange={e => setDesigName(e.target.value)} required />
             <select value={deptId} onChange={e => setDeptId(e.target.value)} required>
               <option value="">Select Department</option>
-              {deptList.map(d => (
+              {deptList.filter(d => d.is_active !== false).map(d => (
                 <option key={d.dept_id} value={d.dept_id}>{d.dept_name}</option>
               ))}
             </select>

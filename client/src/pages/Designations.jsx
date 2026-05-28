@@ -75,7 +75,7 @@ export default function Designations() {
         />
         <select value={deptId} onChange={e => setDeptId(e.target.value)} required>
           <option value="">Select Department</option>
-          {departments.map(dept => (
+          {departments.filter(dept => dept.is_active !== false).map(dept => (
             <option key={dept.dept_id} value={dept.dept_id}>
               {dept.dept_name}
             </option>

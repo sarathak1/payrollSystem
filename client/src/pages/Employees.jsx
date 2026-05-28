@@ -323,7 +323,7 @@ export default function Employees() {
       <div className="filters-row">
         <select value={filterGroup} onChange={(e) => { setFilterGroup(e.target.value); setFilterSubCompany(''); setFilterBranch('') }}>
           <option value="">All Group Companies</option>
-          {groups.map(g => (
+          {groups.filter(g => g.is_active !== false).map(g => (
             <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
           ))}
         </select>
@@ -338,7 +338,7 @@ export default function Employees() {
         }}>
           <option value="">All Sub Companies</option>
           {subCompanies
-            .filter(sc => !filterGroup || sc.g_cid === filterGroup)
+            .filter(sc => (!filterGroup || sc.g_cid === filterGroup) && sc.is_active !== false)
             .map(sc => (
               <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
             ))}
@@ -357,7 +357,7 @@ export default function Employees() {
         }}>
           <option value="">All Branches</option>
           {branches
-            .filter(b => !filterSubCompany || b.s_cid === filterSubCompany)
+            .filter(b => (!filterSubCompany || b.s_cid === filterSubCompany) && b.is_active !== false)
             .map(b => (
               <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
             ))}
@@ -473,7 +473,7 @@ export default function Employees() {
                     <label>Sub Company</label>
                     <select name="s_cid" value={editFormData.s_cid} onChange={handleEditChange}>
                       <option value="">Select Sub Company</option>
-                      {subCompanies.map(sc => (
+                      {subCompanies.filter(sc => sc.is_active !== false).map(sc => (
                         <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
                       ))}
                     </select>
@@ -485,7 +485,7 @@ export default function Employees() {
                     <label>Branch</label>
                     <select name="brn_id" value={editFormData.brn_id} onChange={handleEditChange}>
                       <option value="">Select Branch</option>
-                      {branches.map(b => (
+                      {branches.filter(b => b.is_active !== false).map(b => (
                         <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
                       ))}
                     </select>
@@ -526,7 +526,7 @@ export default function Employees() {
                     <label>Department</label>
                     <select name="dept_id" value={editFormData.dept_id} onChange={handleEditChange}>
                       <option value="">Select Department</option>
-                      {departments.map(d => (
+                      {departments.filter(d => d.is_active !== false).map(d => (
                         <option key={d.dept_id} value={d.dept_id}>{d.dept_name}</option>
                       ))}
                     </select>
@@ -535,7 +535,7 @@ export default function Employees() {
                     <label>Designation</label>
                     <select name="desig_id" value={editFormData.desig_id} onChange={handleEditChange}>
                       <option value="">Select Designation</option>
-                      {designations.map(d => (
+                      {designations.filter(d => d.is_active !== false).map(d => (
                         <option key={d.desig_id} value={d.desig_id}>{d.desig_name}</option>
                       ))}
                     </select>
@@ -547,7 +547,7 @@ export default function Employees() {
                     <label>Shift</label>
                     <select name="shift_id" value={editFormData.shift_id} onChange={handleEditChange}>
                       <option value="">Select Shift</option>
-                      {shifts.map(s => (
+                      {shifts.filter(s => s.is_active !== false).map(s => (
                         <option key={s.shift_id} value={s.shift_id}>{s.shift_name}</option>
                       ))}
                     </select>

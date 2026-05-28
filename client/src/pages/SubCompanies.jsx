@@ -145,7 +145,7 @@ export default function SubCompanies() {
               <label>Group Company *</label>
               <select value={gcid} onChange={e => setGcid(e.target.value)} required>
                 <option value="">Select Group Company</option>
-                {groups.map(g => (
+                {groups.filter(g => g.is_active !== false).map(g => (
                   <option key={g.g_cid} value={g.g_cid}>{g.g_cid} - {g.g_company_name}</option>
                 ))}
               </select>

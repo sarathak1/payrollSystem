@@ -369,7 +369,7 @@ export default function EmployeeSetup() {
               <label>Sub Company *</label>
               <select name="s_cid" value={formData.s_cid} onChange={handleChange} required>
                 <option value="">Select Sub Company</option>
-                {subCompanies.map(sc => (
+                {subCompanies.filter(sc => sc.is_active !== false).map(sc => (
                   <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
                 ))}
               </select>
@@ -378,7 +378,7 @@ export default function EmployeeSetup() {
               <label>Branch *</label>
               <select name="brn_id" value={formData.brn_id} onChange={handleChange} required>
                 <option value="">Select Branch</option>
-                {branches.filter(b => !formData.s_cid || b.s_cid === formData.s_cid).map(b => (
+                {branches.filter(b => (!formData.s_cid || b.s_cid === formData.s_cid) && b.is_active !== false).map(b => (
                   <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
                 ))}
               </select>
@@ -415,7 +415,7 @@ export default function EmployeeSetup() {
               <label>Department *</label>
               <select name="dept_id" value={formData.dept_id} onChange={handleChange} required>
                 <option value="">Select Department</option>
-                {departments.map(d => (
+                {departments.filter(d => d.is_active !== false).map(d => (
                   <option key={d.dept_id} value={d.dept_id}>{d.dept_name}</option>
                 ))}
               </select>
@@ -427,7 +427,7 @@ export default function EmployeeSetup() {
               <label>Designation *</label>
               <select name="desig_id" value={formData.desig_id} onChange={handleChange} required>
                 <option value="">Select Designation</option>
-                {designations.filter(d => !formData.dept_id || String(d.dept_id) === String(formData.dept_id)).map(d => (
+                {designations.filter(d => (!formData.dept_id || String(d.dept_id) === String(formData.dept_id)) && d.is_active !== false).map(d => (
                   <option key={d.desig_id} value={d.desig_id}>{d.desig_name}</option>
                 ))}
               </select>
@@ -436,7 +436,7 @@ export default function EmployeeSetup() {
               <label>Shift *</label>
               <select name="shift_id" value={formData.shift_id} onChange={handleChange} required>
                 <option value="">Select Shift</option>
-                {shifts.map(s => (
+                {shifts.filter(s => s.is_active !== false).map(s => (
                   <option key={s.shift_id} value={s.shift_id}>{s.shift_name}</option>
                 ))}
               </select>

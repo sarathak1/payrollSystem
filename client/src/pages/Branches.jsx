@@ -136,7 +136,7 @@ export default function Branches() {
         {nameError && <span className="error-text">{nameError}</span>}
         <select value={scid} onChange={handleSubCompanyChange} required>
           <option value="">Select Sub Company</option>
-          {subCompanies.map(sc => (
+          {subCompanies.filter(sc => sc.is_active !== false).map(sc => (
             <option key={sc.s_cmp_id} value={sc.s_cmp_id}>
               {sc.s_cmp_id} - {sc.s_company_name}
             </option>

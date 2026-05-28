@@ -1229,7 +1229,7 @@ export default function Settings() {
               />
               <select value={subGroupCid} onChange={e => setSubGroupCid(e.target.value)} required>
                 <option value="">Select Group Company</option>
-                {groupList.map(g => (
+                {groupList.filter(g => g.is_active !== false).map(g => (
                   <option key={g.g_cid} value={g.g_cid}>{g.g_cid} - {g.g_company_name}</option>
                 ))}
               </select>
@@ -1315,7 +1315,7 @@ export default function Settings() {
               />
               <select value={branchScid} onChange={e => setBranchScid(e.target.value)} required>
                 <option value="">Select Sub Company</option>
-                {subCompanies.map(sc => (
+                {subCompanies.filter(sc => sc.is_active !== false).map(sc => (
                   <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
                 ))}
               </select>
@@ -1423,7 +1423,7 @@ export default function Settings() {
               />
               <select value={deptId} onChange={e => setDeptId(e.target.value)} required>
                 <option value="">Select Department</option>
-                {deptList.map(d => (
+                {deptList.filter(d => d.is_active !== false).map(d => (
                   <option key={d.dept_id} value={d.dept_id}>{d.dept_name}</option>
                 ))}
               </select>
@@ -1613,7 +1613,7 @@ export default function Settings() {
               />
               <select value={leaveTypeSubCid} onChange={e => setLeaveTypeSubCid(e.target.value)}>
                 <option value="">All Sub Companies</option>
-                {subCompanyList.map(sc => (
+                {subCompanyList.filter(sc => sc.is_active !== false).map(sc => (
                   <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
                 ))}
               </select>
@@ -1698,7 +1698,7 @@ export default function Settings() {
               />
               <select value={holidayGroupId} onChange={e => setHolidayGroupId(e.target.value)} required>
                 <option value="">Select Group Company</option>
-                {groupList.map(g => (
+                {groupList.filter(g => g.is_active !== false).map(g => (
                   <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
                 ))}
               </select>
@@ -1761,13 +1761,13 @@ export default function Settings() {
               />
               <select value={ruleSubCid} onChange={e => setRuleSubCid(e.target.value)} required>
                 <option value="">Select Sub Company</option>
-                {subCompanyList.map(sc => (
+                {subCompanyList.filter(sc => sc.is_active !== false).map(sc => (
                   <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
                 ))}
               </select>
               <select value={ruleTargetPayId} onChange={e => setRuleTargetPayId(e.target.value)}>
                 <option value="">Target Pay Head</option>
-                {payHeadList.map(p => (
+                {payHeadList.filter(p => p.is_active !== false).map(p => (
                   <option key={p.pay_id} value={p.pay_id}>{p.head_name}</option>
                 ))}
               </select>
@@ -1969,19 +1969,19 @@ export default function Settings() {
                 </select>
                 <select value={newUserGroupId} onChange={e => setNewUserGroupId(e.target.value)}>
                   <option value="">Group (Optional)</option>
-                  {groupList.map(g => (
+                  {groupList.filter(g => g.is_active !== false).map(g => (
                     <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
                   ))}
                 </select>
                 <select value={newUserSubCid} onChange={e => setNewUserSubCid(e.target.value)}>
                   <option value="">Sub Company (Optional)</option>
-                  {subCompanyList.map(sc => (
+                  {subCompanyList.filter(sc => sc.is_active !== false).map(sc => (
                     <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
                   ))}
                 </select>
                 <select value={newUserBranchId} onChange={e => setNewUserBranchId(e.target.value)}>
                   <option value="">Branch (Optional)</option>
-                  {availableBranches.map(b => (
+                  {availableBranches.filter(b => b.is_active !== false).map(b => (
                     <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
                   ))}
                 </select>

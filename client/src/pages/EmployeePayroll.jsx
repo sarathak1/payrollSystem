@@ -209,7 +209,7 @@ export default function EmployeePayroll() {
               style={{ width: '100%', padding: '0.5rem', border: '1px solid #e5e7eb', borderRadius: '0.5rem', fontSize: '0.875rem', marginBottom: '0.5rem' }}
             >
               <option value="">All Group Companies</option>
-              {groups.map(g => (
+              {groups.filter(g => g.is_active !== false).map(g => (
                 <option key={g.g_cid} value={g.g_cid}>{g.g_company_name}</option>
               ))}
             </select>
@@ -220,7 +220,7 @@ export default function EmployeePayroll() {
             >
               <option value="">All Sub Companies</option>
               {subCompanies
-                .filter(sc => !filterGroup || sc.g_cid === filterGroup)
+                .filter(sc => (!filterGroup || sc.g_cid === filterGroup) && sc.is_active !== false)
                 .map(sc => (
                   <option key={sc.s_cmp_id} value={sc.s_cmp_id}>{sc.s_company_name}</option>
                 ))}
