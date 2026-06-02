@@ -10,21 +10,21 @@ export default function PayHeadConfig() {
   const [showModal, setShowModal] = useState(false)
   const [editingPayHead, setEditingPayHead] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
-  
+
   // Filter state
   const [activeTab, setActiveTab] = useState('all') // all, Income, Deduction, Reimbursement
   const [includeInactive, setIncludeInactive] = useState(false)
   const [searchFilter, setSearchFilter] = useState('')
-  
+
   // Expanded pay head for config
   const [expandedPayHead, setExpandedPayHead] = useState(null)
   const [payHeadConfig, setPayHeadConfig] = useState(null)
-  
+
   // Formula preview state
   const [previewCtc, setPreviewCtc] = useState('600000')
   const [previewResult, setPreviewResult] = useState(null)
   const [validationResult, setValidationResult] = useState(null)
-  
+
   // Form state
   const [formData, setFormData] = useState({
     head_name: '',
@@ -103,7 +103,7 @@ export default function PayHeadConfig() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    
+
     try {
       // Basic validation
       if (!formData.head_name.trim()) {
@@ -119,7 +119,7 @@ export default function PayHeadConfig() {
 
       // Add calculation method specific fields
       payload.calculation_method = formData.calculation_method
-      
+
       switch (formData.calculation_method) {
         case 'Fixed':
           payload.fixed_amount = formData.fixed_amount ? parseFloat(formData.fixed_amount) : 0
@@ -147,8 +147,8 @@ export default function PayHeadConfig() {
       payload.is_pf_applicable = formData.is_pf_applicable
       payload.is_manual_entry = formData.is_manual_entry
 
-      const url = editingPayHead 
-        ? `/api/pay-heads/${editingPayHead.pay_id}` 
+      const url = editingPayHead
+        ? `/api/pay-heads/${editingPayHead.pay_id}`
         : '/api/pay-heads'
       const method = editingPayHead ? 'PUT' : 'POST'
 
@@ -161,7 +161,7 @@ export default function PayHeadConfig() {
       if (res.ok) {
         const result = await res.json()
         if (editingPayHead) {
-          setPayHeads(prev => prev.map(ph => 
+          setPayHeads(prev => prev.map(ph =>
             ph.pay_id === editingPayHead.pay_id ? result : ph
           ))
           toast.success('Pay head updated')
@@ -226,26 +226,29 @@ export default function PayHeadConfig() {
     }
   }
 
-  const handlePreviewFormula = async () => {
+  const handlePreviewFormula = () => {
     if (!formData.formula_text) {
-      toast.warning('Enter a formula to preview')
-      return
+      toast.warning('Enter a formula to preview');
+      return;
     }
-
+    const vars = { CTC: parseFloat(previewCtc) || 600000 };
+    const preview_value = evaluateExpression(formData.formula_text, vars);
+    setPreviewResult({ preview_value });
+  };
+  function evaluateExpression(expressionText, vars = {}) {
     try {
-      const res = await fetch('/api/pay-heads/preview-formula', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          formula_text: formData.formula_text,
-          sample_ctc: parseFloat(previewCtc) || 600000
-        })
-      })
-
-      const result = await res.json()
-      setPreviewResult(result)
+      let expr = String(expressionText || '').trim();
+      const sortedKeys = Object.keys(vars).sort((a, b) => b.length - a.length);
+      sortedKeys.forEach(key => {
+        const safeKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        expr = expr.replace(new RegExp('\\b' + safeKey + '\\b', 'g'), Number(vars[key]) || 0);
+      });
+      if (/[^0-9+\-*/().\s]/.test(expr)) return 0;
+      // eslint-disable-next-line no-new-func
+      const result = Function('"use strict"; return (' + expr + ')')();
+      return typeof result === 'number' && isFinite(result) ? Math.round(result * 100) / 100 : 0;
     } catch {
-      toast.error('Error generating preview')
+      return 0;
     }
   }
 
@@ -317,11 +320,11 @@ export default function PayHeadConfig() {
     const lastSlab = formData.slabs[formData.slabs.length - 1]
     setFormData(prev => ({
       ...prev,
-      slabs: [...prev.slabs, { 
-        range_start: lastSlab?.range_end || 0, 
-        range_end: (lastSlab?.range_end || 0) + 300000, 
-        percentage: 0, 
-        amount: 0 
+      slabs: [...prev.slabs, {
+        range_start: lastSlab?.range_end || 0,
+        range_end: (lastSlab?.range_end || 0) + 300000,
+        percentage: 0,
+        amount: 0
       }]
     }))
   }
@@ -442,14 +445,14 @@ export default function PayHeadConfig() {
       {/* Filters */}
       <div className="filters-row" style={{ marginBottom: '1rem', alignItems: 'center' }}>
         <div className="tabs" style={{ marginBottom: 0 }}>
-          <button 
+          <button
             className={`tab ${activeTab === 'all' ? 'active' : ''}`}
             onClick={() => setActiveTab('all')}
           >
             All ({payHeads.length})
           </button>
           {HEAD_TYPES.map(type => (
-            <button 
+            <button
               key={type}
               className={`tab ${activeTab === type ? 'active' : ''}`}
               onClick={() => setActiveTab(type)}
@@ -458,7 +461,7 @@ export default function PayHeadConfig() {
             </button>
           ))}
         </div>
-        
+
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
           <label className="checkbox-inline" style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>
             <input
@@ -468,8 +471,8 @@ export default function PayHeadConfig() {
             />
             <span>Include Inactive</span>
           </label>
-          
-          <input 
+
+          <input
             type="text"
             placeholder="Search..."
             value={searchFilter}
@@ -549,14 +552,14 @@ export default function PayHeadConfig() {
                       </div>
                     </td>
                   </tr>
-                  
+
                   {/* Expanded Config Panel */}
                   {expandedPayHead === ph.pay_id && (
                     <tr>
                       <td colSpan="7" style={{ background: '#f8fafc', padding: '1.5rem' }}>
                         <div style={{ maxWidth: '800px' }}>
                           <h4 style={{ marginBottom: '1rem', color: '#374151' }}>Configuration — {ph.head_name}</h4>
-                          
+
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem', marginBottom: '1rem' }}>
                             {/* Fixed Amount */}
                             {ph.calculation_method === 'Fixed' && (
@@ -565,7 +568,7 @@ export default function PayHeadConfig() {
                                 <div style={{ fontSize: '1.25rem', fontWeight: 600 }}>{formatCurrency(payHeadConfig?.fixed_amount)}</div>
                               </div>
                             )}
-                            
+
                             {/* Percentage */}
                             {ph.calculation_method === 'Percentage' && (
                               <>
@@ -585,7 +588,7 @@ export default function PayHeadConfig() {
                                 </div>
                               </>
                             )}
-                            
+
                             {/* Formula */}
                             {ph.calculation_method === 'Formula' && (
                               <div style={{ gridColumn: '1 / -1', padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid #e5e7eb' }}>
@@ -595,7 +598,7 @@ export default function PayHeadConfig() {
                                 </code>
                               </div>
                             )}
-                            
+
                             {/* Slab */}
                             {ph.calculation_method === 'Slab' && (
                               <div style={{ gridColumn: '1 / -1', padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid #e5e7eb' }}>
@@ -624,7 +627,7 @@ export default function PayHeadConfig() {
                                 )}
                               </div>
                             )}
-                            
+
                             {/* Prorata */}
                             {ph.calculation_method === 'Prorata' && (
                               <>
@@ -641,7 +644,7 @@ export default function PayHeadConfig() {
                               </>
                             )}
                           </div>
-                          
+
                           {/* Applicability Toggles */}
                           <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
                             <label className="checkbox-inline" style={{ cursor: 'pointer' }}>
@@ -819,7 +822,7 @@ export default function PayHeadConfig() {
                             style={{ fontFamily: 'monospace' }}
                           />
                         </div>
-                        
+
                         {/* Variable Picker */}
                         <div style={{ marginBottom: '1rem' }}>
                           <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: '#6b7280' }}>
@@ -839,7 +842,7 @@ export default function PayHeadConfig() {
                             ))}
                           </div>
                         </div>
-                        
+
                         {/* Formula Validation & Preview */}
                         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
                           <div className="form-group" style={{ flex: 1, minWidth: '150px' }}>
@@ -868,7 +871,7 @@ export default function PayHeadConfig() {
                             Validate
                           </button>
                         </div>
-                        
+
                         {/* Preview/Validation Results */}
                         {(previewResult || validationResult) && (
                           <div style={{ marginTop: '1rem', padding: '1rem', background: '#f0fdf4', borderRadius: '0.5rem', border: '1px solid #bbf7d0' }}>

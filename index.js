@@ -587,10 +587,10 @@ app.post('/api/sub-companies', async (req, res) => {
 });
 
 app.get('/api/sub-companies', async (req, res) => {
-  const { include_inactive } = req.query;
-  const where = {};
-  if (include_inactive !== 'true') where.is_active = true;
-  const subs = await prisma.subCompany.findMany({ where });
+  // const { include_inactive } = req.query;
+  // const where = {};
+  // if (include_inactive !== 'true') where.is_active = true;
+  const subs = await prisma.subCompany.findMany();
   res.json(subs);
 });
 
