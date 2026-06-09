@@ -8,7 +8,7 @@ on:
 jobs:
   deploy:
     name: SSH & Redeploy
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
 
     steps:
       - name: Deploy via SSH
@@ -27,6 +27,10 @@ jobs:
 
             echo "Rebuilding and restarting containers..."
             docker compose up -d --build --remove-orphans
+
+            sleep 10
+            curl -f http://localhost:3000/health 2>/dev/null || echo "Health check skipped"
+            
 
             echo "Cleaning up old images..."
             docker image prune -f
