@@ -24,14 +24,14 @@ jobs:
             cd /home/opc/repo/payroll/payrollSystem
 
             echo "Pulling latest code..."
-            git pull origin main
+            # Use HTTPS with token instead of SSH
+            git pull https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/sarathak1/payrollSystem.git main
 
             echo "Rebuilding and restarting containers..."
             docker compose up -d --build --remove-orphans
 
             sleep 10
             curl -f http://localhost:3000/health 2>/dev/null || echo "Health check skipped"
-            
 
             echo "Cleaning up old images..."
             docker image prune -f
