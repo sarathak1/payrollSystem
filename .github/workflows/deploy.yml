@@ -9,6 +9,7 @@ jobs:
   deploy:
     name: SSH & Redeploy
     runs-on: self-hosted
+    environment: default
 
     steps:
       - name: Deploy via SSH
