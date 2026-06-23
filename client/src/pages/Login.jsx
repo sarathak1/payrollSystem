@@ -48,34 +48,45 @@ export default function Login() {
   }
 
   return (
-    <div className="login-container">
-      <div className="login-card">
-        <h1>Payroll Management System</h1>
-        <h2>Login</h2>
-        <form onSubmit={handleLogin} className="login-form">
-          <div className="form-group">
-            <label>Username</label>
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-white p-6">
+      <div className="bg-white p-12 rounded-2xl shadow-xl w-full max-w-[420px]">
+        <h1 className="text-center text-blue-600 mb-2 text-[2rem] font-semibold">Payroll Management System</h1>
+        <h2 className="text-center text-gray-600 font-normal text-base mb-8">Login</h2>
+        <form onSubmit={handleLogin} className="flex flex-col gap-5">
+          <div className="mb-5">
+            <label className="block mb-2 text-sm font-medium text-gray-700">Username</label>
             <input
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Enter username"
               required
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white transition-colors duration-150 focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]"
             />
           </div>
-          <div className="form-group">
-            <label>Password</label>
+          <div className="mb-5">
+            <label className="block mb-2 text-sm font-medium text-gray-700">Password</label>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter password"
               required
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white transition-colors duration-150 focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]"
             />
           </div>
-          {error && <div className="error-message">{error}</div>}
-          <button type="submit" className="btn btn-primary btn-lg">Login</button>
-          <div className="sample-credentials">
+          {error && (
+            <div className="px-3 py-3 bg-red-50 text-red-700 rounded-lg text-sm border-l-[3px] border-red-500">
+              {error}
+            </div>
+          )}
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-lg text-base font-medium border border-blue-600 bg-blue-600 text-white cursor-pointer transition-colors duration-150 hover:bg-blue-700 hover:border-blue-700 w-full"
+          >
+            Login
+          </button>
+          <div className="text-center text-gray-500 text-sm mt-4">
             <small>Sample credentials: superadmin / admin123</small>
           </div>
         </form>

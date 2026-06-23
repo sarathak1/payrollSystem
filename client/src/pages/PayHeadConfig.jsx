@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Plus, Edit, Trash2, ChevronDown, ChevronUp, Calculator, Check, X, AlertCircle } from 'lucide-react'
+import { Plus, Edit, Trash2, ChevronDown, ChevronUp, Calculator, Check, X } from 'lucide-react'
 import { useToast } from '../components/Toast'
 import ConfirmDialog from '../components/ConfirmDialog'
 
@@ -11,53 +11,30 @@ export default function PayHeadConfig() {
   const [editingPayHead, setEditingPayHead] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
 
-  // Filter state
-  const [activeTab, setActiveTab] = useState('all') // all, Income, Deduction, Reimbursement
+  const [activeTab, setActiveTab] = useState('all')
   const [includeInactive, setIncludeInactive] = useState(false)
   const [searchFilter, setSearchFilter] = useState('')
 
-  // Expanded pay head for config
   const [expandedPayHead, setExpandedPayHead] = useState(null)
   const [payHeadConfig, setPayHeadConfig] = useState(null)
 
-  // Formula preview state
   const [previewCtc, setPreviewCtc] = useState('600000')
   const [previewResult, setPreviewResult] = useState(null)
   const [validationResult, setValidationResult] = useState(null)
 
-  // Form state
   const [formData, setFormData] = useState({
-    head_name: '',
-    head_code: '',
-    head_type: 'Income',
-    calculation_method: 'Fixed',
-    // Fixed fields
-    fixed_amount: '',
-    // Percentage fields
-    percentage: '',
-    max_cap: '',
-    is_ctc_based: true,
-    is_gross_based: false,
-    // Formula fields
+    head_name: '', head_code: '', head_type: 'Income', calculation_method: 'Fixed',
+    fixed_amount: '', percentage: '', max_cap: '', is_ctc_based: true, is_gross_based: false,
     formula_text: '',
-    // Slab fields
     slabs: [{ range_start: 0, range_end: 300000, percentage: 0, amount: 0 }],
-    // Prorata fields
-    prorata_base: 'CTC',
-    prorata_formula: '',
-    // Applicability
-    is_esic_applicable: false,
-    is_pf_applicable: false,
-    is_manual_entry: false,
-    is_active: true
+    prorata_base: 'CTC', prorata_formula: '',
+    is_esic_applicable: false, is_pf_applicable: false, is_manual_entry: false, is_active: true
   })
 
   const HEAD_TYPES = ['Income', 'Deduction', 'Reimbursement']
   const CALC_METHODS = ['Fixed', 'Percentage', 'Formula', 'Slab', 'Prorata']
 
-  useEffect(() => {
-    fetchPayHeads()
-  }, [])
+  useEffect(() => { fetchPayHeads() }, [])
 
   const fetchPayHeads = async () => {
     try {
@@ -67,9 +44,7 @@ export default function PayHeadConfig() {
     } catch (err) {
       console.error('Error fetching pay heads:', err)
       toast.error('Failed to load pay heads')
-    } finally {
-      setLoading(false)
-    }
+    } finally { setLoading(false) }
   }
 
   const fetchPayHeadConfig = async (payHeadId) => {
@@ -78,7 +53,6 @@ export default function PayHeadConfig() {
       if (res.ok) {
         const config = await res.json()
         setPayHeadConfig(config)
-        // Also load into form for editing
         setFormData(prev => ({
           ...prev,
           calculation_method: config.calculation_method || 'Fixed',
@@ -96,74 +70,44 @@ export default function PayHeadConfig() {
           is_manual_entry: config.is_manual_entry === true
         }))
       }
-    } catch {
-      toast.error('Failed to load configuration')
-    }
+    } catch { toast.error('Failed to load configuration') }
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-
     try {
-      // Basic validation
-      if (!formData.head_name.trim()) {
-        toast.error('Pay head name is required')
-        return
-      }
-
+      if (!formData.head_name.trim()) { toast.error('Pay head name is required'); return }
       const payload = {
-        head_name: formData.head_name.trim(),
-        head_type: formData.head_type,
-        is_active: formData.is_active
+        head_name: formData.head_name.trim(), head_type: formData.head_type, is_active: formData.is_active,
+        calculation_method: formData.calculation_method
       }
-
-      // Add calculation method specific fields
-      payload.calculation_method = formData.calculation_method
-
       switch (formData.calculation_method) {
-        case 'Fixed':
-          payload.fixed_amount = formData.fixed_amount ? parseFloat(formData.fixed_amount) : 0
-          break
+        case 'Fixed': payload.fixed_amount = formData.fixed_amount ? parseFloat(formData.fixed_amount) : 0; break
         case 'Percentage':
           payload.percentage = formData.percentage ? parseFloat(formData.percentage) : 0
           payload.max_cap = formData.max_cap ? parseFloat(formData.max_cap) : null
           payload.is_ctc_based = formData.is_ctc_based
           payload.is_gross_based = formData.is_gross_based
           break
-        case 'Formula':
-          payload.formula_text = formData.formula_text
-          break
-        case 'Slab':
-          payload.slabs = JSON.stringify(formData.slabs)
-          break
+        case 'Formula': payload.formula_text = formData.formula_text; break
+        case 'Slab': payload.slabs = JSON.stringify(formData.slabs); break
         case 'Prorata':
           payload.prorata_base = formData.prorata_base
           payload.prorata_formula = formData.prorata_formula
           break
       }
-
-      // Add applicability toggles
       payload.is_esic_applicable = formData.is_esic_applicable
       payload.is_pf_applicable = formData.is_pf_applicable
       payload.is_manual_entry = formData.is_manual_entry
 
-      const url = editingPayHead
-        ? `/api/pay-heads/${editingPayHead.pay_id}`
-        : '/api/pay-heads'
+      const url = editingPayHead ? `/api/pay-heads/${editingPayHead.pay_id}` : '/api/pay-heads'
       const method = editingPayHead ? 'PUT' : 'POST'
-
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      })
+      const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
 
       if (res.ok) {
         const result = await res.json()
         if (editingPayHead) {
-          setPayHeads(prev => prev.map(ph =>
-            ph.pay_id === editingPayHead.pay_id ? result : ph
-          ))
+          setPayHeads(prev => prev.map(ph => ph.pay_id === editingPayHead.pay_id ? result : ph))
           toast.success('Pay head updated')
         } else {
           setPayHeads(prev => [...prev, result])
@@ -191,73 +135,49 @@ export default function PayHeadConfig() {
         const err = await res.json().catch(() => ({}))
         toast.error(err.error || 'Failed to delete pay head')
       }
-    } catch {
-      toast.error('Error deleting pay head')
-    }
+    } catch { toast.error('Error deleting pay head') }
     setConfirmDelete(null)
   }
 
   const handleValidateFormula = async () => {
-    if (!formData.formula_text) {
-      toast.warning('Enter a formula to validate')
-      return
-    }
-
+    if (!formData.formula_text) { toast.warning('Enter a formula to validate'); return }
     try {
       const res = await fetch('/api/pay-heads/validate-formula', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          formula_text: formData.formula_text,
-          sample_ctc: parseFloat(previewCtc) || 600000
-        })
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ formula_text: formData.formula_text, sample_ctc: parseFloat(previewCtc) || 600000 })
       })
-
       const result = await res.json()
       setValidationResult(result)
-
-      if (res.ok) {
-        toast.success('Formula is valid')
-      } else {
-        toast.error(result.error || 'Formula validation failed')
-      }
-    } catch {
-      toast.error('Error validating formula')
-    }
+      if (res.ok) toast.success('Formula is valid')
+      else toast.error(result.error || 'Formula validation failed')
+    } catch { toast.error('Error validating formula') }
   }
 
   const handlePreviewFormula = () => {
-    if (!formData.formula_text) {
-      toast.warning('Enter a formula to preview');
-      return;
-    }
-    const vars = { CTC: parseFloat(previewCtc) || 600000 };
-    const preview_value = evaluateExpression(formData.formula_text, vars);
-    setPreviewResult({ preview_value });
-  };
+    if (!formData.formula_text) { toast.warning('Enter a formula to preview'); return }
+    const vars = { CTC: parseFloat(previewCtc) || 600000 }
+    const preview_value = evaluateExpression(formData.formula_text, vars)
+    setPreviewResult({ preview_value })
+  }
+
   function evaluateExpression(expressionText, vars = {}) {
     try {
-      let expr = String(expressionText || '').trim();
-      const sortedKeys = Object.keys(vars).sort((a, b) => b.length - a.length);
+      let expr = String(expressionText || '').trim()
+      const sortedKeys = Object.keys(vars).sort((a, b) => b.length - a.length)
       sortedKeys.forEach(key => {
-        const safeKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        expr = expr.replace(new RegExp('\\b' + safeKey + '\\b', 'g'), Number(vars[key]) || 0);
-      });
-      if (/[^0-9+\-*/().\s]/.test(expr)) return 0;
-      // eslint-disable-next-line no-new-func
-      const result = Function('"use strict"; return (' + expr + ')')();
-      return typeof result === 'number' && isFinite(result) ? Math.round(result * 100) / 100 : 0;
-    } catch {
-      return 0;
-    }
+        const safeKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        expr = expr.replace(new RegExp('\\b' + safeKey + '\\b', 'g'), Number(vars[key]) || 0)
+      })
+      if (/[^0-9+\-*/().\s]/.test(expr)) return 0
+      const result = Function('"use strict"; return (' + expr + ')')()
+      return typeof result === 'number' && isFinite(result) ? Math.round(result * 100) / 100 : 0
+    } catch { return 0 }
   }
 
   const openEditModal = (payHead) => {
     setEditingPayHead(payHead)
     setFormData({
-      head_name: payHead.head_name,
-      head_code: payHead.head_code || '',
-      head_type: payHead.head_type,
+      head_name: payHead.head_name, head_code: payHead.head_code || '', head_type: payHead.head_type,
       calculation_method: payHead.calculation_method || 'Fixed',
       fixed_amount: payHead.fixed_amount?.toString() || '',
       percentage: payHead.percentage?.toString() || '',
@@ -287,26 +207,14 @@ export default function PayHeadConfig() {
   }
 
   const closeModal = () => {
-    setShowModal(false)
-    setEditingPayHead(null)
+    setShowModal(false); setEditingPayHead(null)
     setFormData({
-      head_name: '',
-      head_code: '',
-      head_type: 'Income',
-      calculation_method: 'Fixed',
-      fixed_amount: '',
-      percentage: '',
-      max_cap: '',
-      is_ctc_based: true,
-      is_gross_based: false,
+      head_name: '', head_code: '', head_type: 'Income', calculation_method: 'Fixed',
+      fixed_amount: '', percentage: '', max_cap: '', is_ctc_based: true, is_gross_based: false,
       formula_text: '',
       slabs: [{ range_start: 0, range_end: 300000, percentage: 0, amount: 0 }],
-      prorata_base: 'CTC',
-      prorata_formula: '',
-      is_esic_applicable: false,
-      is_pf_applicable: false,
-      is_manual_entry: false,
-      is_active: true
+      prorata_base: 'CTC', prorata_formula: '',
+      is_esic_applicable: false, is_pf_applicable: false, is_manual_entry: false, is_active: true
     })
   }
 
@@ -323,37 +231,26 @@ export default function PayHeadConfig() {
       slabs: [...prev.slabs, {
         range_start: lastSlab?.range_end || 0,
         range_end: (lastSlab?.range_end || 0) + 300000,
-        percentage: 0,
-        amount: 0
+        percentage: 0, amount: 0
       }]
     }))
   }
 
   const removeSlabRow = (index) => {
     if (formData.slabs.length > 1) {
-      setFormData(prev => ({
-        ...prev,
-        slabs: prev.slabs.filter((_, i) => i !== index)
-      }))
+      setFormData(prev => ({ ...prev, slabs: prev.slabs.filter((_, i) => i !== index) }))
     }
   }
 
   const handleCalcMethodChange = (method) => {
     setFormData(prev => ({
-      ...prev,
-      calculation_method: method,
-      // Reset fields for new method type
-      fixed_amount: '',
-      percentage: '',
-      max_cap: '',
-      formula_text: '',
+      ...prev, calculation_method: method,
+      fixed_amount: '', percentage: '', max_cap: '', formula_text: '',
       slabs: [{ range_start: 0, range_end: 300000, percentage: 0, amount: 0 }],
-      prorata_base: 'CTC',
-      prorata_formula: ''
+      prorata_base: 'CTC', prorata_formula: ''
     }))
   }
 
-  // Available variables for formula builder
   const VARIABLES = [
     { code: 'CTC', description: 'Annual CTC' },
     { code: 'MONTHLY_CTC', description: 'Monthly CTC (CTC / 12)' },
@@ -366,19 +263,12 @@ export default function PayHeadConfig() {
   ]
 
   const insertVariable = (code) => {
-    setFormData(prev => ({
-      ...prev,
-      formula_text: prev.formula_text + `[${code}]`
-    }))
+    setFormData(prev => ({ ...prev, formula_text: prev.formula_text + `[${code}]` }))
   }
 
-  // Filter pay heads
   const filteredPayHeads = payHeads.filter(ph => {
-    // Type filter
     if (activeTab !== 'all' && ph.head_type !== activeTab) return false
-    // Inactive filter
     if (!includeInactive && ph.is_active === false) return false
-    // Search filter
     if (searchFilter) {
       const search = searchFilter.toLowerCase()
       return (
@@ -392,61 +282,69 @@ export default function PayHeadConfig() {
 
   const getTypeBadgeClass = (type) => {
     switch (type) {
-      case 'Income': return 'badge-success'
-      case 'Deduction': return 'badge-danger'
-      case 'Reimbursement': return 'badge-info'
-      default: return 'badge-gray'
+      case 'Income': return 'bg-green-50 text-green-700'
+      case 'Deduction': return 'bg-red-50 text-red-700'
+      case 'Reimbursement': return 'bg-blue-50 text-blue-600'
+      default: return 'bg-gray-100 text-gray-700'
     }
   }
 
   const getCalcMethodBadgeClass = (method) => {
     switch (method) {
-      case 'Fixed': return 'badge-info'
-      case 'Percentage': return 'badge-success'
-      case 'Formula': return 'badge-warning'
-      case 'Slab': return 'badge-gray'
-      case 'Prorata': return 'badge-info'
-      default: return 'badge-gray'
+      case 'Fixed': return 'bg-blue-50 text-blue-600'
+      case 'Percentage': return 'bg-green-50 text-green-700'
+      case 'Formula': return 'bg-amber-50 text-amber-600'
+      case 'Slab': return 'bg-gray-100 text-gray-700'
+      case 'Prorata': return 'bg-blue-50 text-blue-600'
+      default: return 'bg-gray-100 text-gray-700'
     }
   }
 
   const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0
-    }).format(amount || 0)
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount || 0)
   }
+
+  const inputClass = 'w-full px-4 py-3 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white transition-colors duration-150 focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]'
+  const selectClass = `${inputClass} select-arrow appearance-none cursor-pointer`
+  const labelClass = 'block mb-2 text-sm font-medium text-gray-700'
+  const formGroupClass = 'mb-5'
+  const formRowClass = 'grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-4'
+  const checkboxInline = 'inline-flex items-center gap-2 px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-700 text-[0.9375rem] cursor-pointer'
+  const btnBase = 'inline-flex items-center justify-center gap-2 rounded-lg text-[0.9375rem] font-medium border cursor-pointer transition-colors duration-150 whitespace-nowrap' 
+  const btnPrimary = `${btnBase} px-5 py-3 bg-blue-600 text-white border-blue-600 hover:bg-blue-700 hover:border-blue-700`
+  const btnSecondary = `${btnBase} px-5 py-3 bg-white text-gray-700 border-gray-300 hover:bg-gray-50 hover:border-gray-400`
+  const btnSm = 'px-3 py-2 text-sm'
+  const btnIcon = 'inline-flex items-center justify-center p-2 aspect-square bg-white text-gray-700 border border-gray-300 rounded-lg cursor-pointer transition-colors duration-150 min-w-8 min-h-8 hover:bg-gray-50 hover:border-gray-400'
+  const btnIconDanger = 'inline-flex items-center justify-center p-2 aspect-square bg-red-50 text-red-600 border border-red-200 rounded-lg cursor-pointer transition-colors duration-150 min-w-8 min-h-8 hover:bg-red-600 hover:text-white hover:border-red-600 disabled:opacity-50 disabled:cursor-not-allowed'
+  const badgeBase = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-medium uppercase tracking-wider'
 
   if (loading) {
     return (
-      <div className="page-container">
-        <div className="page-header">
-          <h1>Pay Head Configuration</h1>
+      <div className="max-w-[1400px] mx-auto">
+        <div className="flex justify-between items-center mb-8 gap-4 flex-wrap">
+          <h1 className="text-gray-900 mb-0">Pay Head Configuration</h1>
         </div>
-        <div className="loading-state">Loading...</div>
+        <div className="text-center py-12 text-gray-500">Loading...</div>
       </div>
     )
   }
 
   return (
-    <div className="page-container">
-      <div className="page-header">
+    <div className="max-w-[1400px] mx-auto">
+      <div className="flex justify-between items-center mb-8 gap-4 flex-wrap">
         <div>
-          <h1>Pay Head Configuration</h1>
-          <p>Configure pay head calculation methods and settings</p>
+          <h1 className="text-gray-900 mb-0">Pay Head Configuration</h1>
+          <p className="text-gray-600 text-[0.9375rem]">Configure pay head calculation methods and settings</p>
         </div>
-        <button onClick={() => setShowModal(true)} className="btn btn-primary">
-          <Plus size={18} />
-          Add Pay Head
+        <button onClick={() => setShowModal(true)} className={btnPrimary}>
+          <Plus size={18} /> Add Pay Head
         </button>
       </div>
 
-      {/* Filters */}
-      <div className="filters-row" style={{ marginBottom: '1rem', alignItems: 'center' }}>
-        <div className="tabs" style={{ marginBottom: 0 }}>
+      <div className="flex flex-wrap gap-3 mb-6 items-center justify-between">
+        <div className="flex gap-2 border-b-2 border-gray-200 overflow-x-auto">
           <button
-            className={`tab ${activeTab === 'all' ? 'active' : ''}`}
+            className={`px-5 py-3 bg-transparent border-0 border-b-2 text-[0.9375rem] font-medium cursor-pointer whitespace-nowrap transition-colors duration-150 inline-flex items-center gap-2 ${activeTab === 'all' ? 'text-blue-600 border-b-blue-600' : 'text-gray-600 border-b-transparent hover:text-gray-900'}`}
             onClick={() => setActiveTab('all')}
           >
             All ({payHeads.length})
@@ -454,172 +352,114 @@ export default function PayHeadConfig() {
           {HEAD_TYPES.map(type => (
             <button
               key={type}
-              className={`tab ${activeTab === type ? 'active' : ''}`}
+              className={`px-5 py-3 bg-transparent border-0 border-b-2 text-[0.9375rem] font-medium cursor-pointer whitespace-nowrap transition-colors duration-150 inline-flex items-center gap-2 ${activeTab === type ? 'text-blue-600 border-b-blue-600' : 'text-gray-600 border-b-transparent hover:text-gray-900'}`}
               onClick={() => setActiveTab(type)}
             >
               {type} ({payHeads.filter(ph => ph.head_type === type).length})
             </button>
           ))}
         </div>
-
-        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-          <label className="checkbox-inline" style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>
-            <input
-              type="checkbox"
-              checked={includeInactive}
-              onChange={(e) => setIncludeInactive(e.target.checked)}
-            />
+        <div className="flex gap-4 items-center">
+          <label className={checkboxInline}>
+            <input type="checkbox" checked={includeInactive} onChange={(e) => setIncludeInactive(e.target.checked)} className="w-4 h-4 accent-blue-600" />
             <span>Include Inactive</span>
           </label>
-
-          <input
-            type="text"
-            placeholder="Search..."
-            value={searchFilter}
-            onChange={(e) => setSearchFilter(e.target.value)}
-            style={{ padding: '0.5rem 1rem', border: '1px solid #e5e7eb', borderRadius: '0.5rem', fontSize: '0.875rem', minWidth: '200px' }}
-          />
+          <input type="text" placeholder="Search..." value={searchFilter} onChange={(e) => setSearchFilter(e.target.value)} className="px-4 py-2 border border-gray-300 rounded-lg text-sm min-w-[200px]" />
         </div>
       </div>
 
-      {/* Pay Heads List */}
-      <div className="table-container">
-        <div className="table-wrapper">
-          <table>
-            <thead>
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>Type</th>
-                <th>Calculation</th>
-                <th>Status</th>
-                <th>Config</th>
-                <th>Actions</th>
+                <th className="px-5 py-4 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Code</th>
+                <th className="px-5 py-4 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Name</th>
+                <th className="px-5 py-4 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Type</th>
+                <th className="px-5 py-4 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Calculation</th>
+                <th className="px-5 py-4 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Status</th>
+                <th className="px-5 py-4 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Config</th>
+                <th className="px-5 py-4 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredPayHeads.length === 0 ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '2rem', color: '#94a3b8' }}>
-                    No pay heads found.
-                  </td>
-                </tr>
+                <tr><td colSpan="7" className="text-center py-8 text-gray-400">No pay heads found.</td></tr>
               ) : filteredPayHeads.map(ph => (
                 <React.Fragment key={ph.pay_id}>
-                  <tr>
-                    <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{ph.head_code || '—'}</td>
-                    <td style={{ fontWeight: 500 }}>{ph.head_name}</td>
-                    <td>
-                      <span className={`badge ${getTypeBadgeClass(ph.head_type)}`}>
-                        {ph.head_type}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`badge ${getCalcMethodBadgeClass(ph.calculation_method)}`}>
-                        {ph.calculation_method || 'Fixed'}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`badge ${ph.is_active !== false ? 'badge-success' : 'badge-danger'}`}>
-                        {ph.is_active !== false ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        className="btn btn-sm btn-secondary"
-                        onClick={() => openConfigPanel(ph)}
-                      >
+                  <tr className="border-b border-gray-200 hover:bg-gray-50">
+                    <td className="px-5 py-4 text-[0.9375rem] text-gray-900 font-mono font-semibold">{ph.head_code || '—'}</td>
+                    <td className="px-5 py-4 text-[0.9375rem] text-gray-900 font-medium">{ph.head_name}</td>
+                    <td className="px-5 py-4"><span className={`${badgeBase} ${getTypeBadgeClass(ph.head_type)}`}>{ph.head_type}</span></td>
+                    <td className="px-5 py-4"><span className={`${badgeBase} ${getCalcMethodBadgeClass(ph.calculation_method)}`}>{ph.calculation_method || 'Fixed'}</span></td>
+                    <td className="px-5 py-4"><span className={`${badgeBase} ${ph.is_active !== false ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{ph.is_active !== false ? 'Active' : 'Inactive'}</span></td>
+                    <td className="px-5 py-4">
+                      <button className={`${btnSecondary} ${btnSm}`} onClick={() => openConfigPanel(ph)}>
                         {expandedPayHead === ph.pay_id ? 'Hide Config' : 'Configure'}
-                        {expandedPayHead === ph.pay_id ? <ChevronUp size={14} style={{ marginLeft: '0.25rem' }} /> : <ChevronDown size={14} style={{ marginLeft: '0.25rem' }} />}
+                        {expandedPayHead === ph.pay_id ? <ChevronUp size={14} className="ml-1" /> : <ChevronDown size={14} className="ml-1" />}
                       </button>
                     </td>
-                    <td>
-                      <div className="table-actions">
-                        <button
-                          className="btn-icon"
-                          onClick={() => openEditModal(ph)}
-                          title="Edit Pay Head"
-                        >
-                          <Edit size={16} />
-                        </button>
-                        <button
-                          className="btn-icon btn-icon-danger"
-                          onClick={() => setConfirmDelete(ph.pay_id)}
-                          title="Delete Pay Head"
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                    <td className="px-5 py-4">
+                      <div className="flex gap-2">
+                        <button className={btnIcon} onClick={() => openEditModal(ph)} title="Edit Pay Head"><Edit size={16} /></button>
+                        <button className={btnIconDanger} onClick={() => setConfirmDelete(ph.pay_id)} title="Delete Pay Head"><Trash2 size={16} /></button>
                       </div>
                     </td>
                   </tr>
-
-                  {/* Expanded Config Panel */}
                   {expandedPayHead === ph.pay_id && (
                     <tr>
-                      <td colSpan="7" style={{ background: '#f8fafc', padding: '1.5rem' }}>
-                        <div style={{ maxWidth: '800px' }}>
-                          <h4 style={{ marginBottom: '1rem', color: '#374151' }}>Configuration — {ph.head_name}</h4>
-
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem', marginBottom: '1rem' }}>
-                            {/* Fixed Amount */}
+                      <td colSpan="7" className="bg-gray-50 p-6">
+                        <div className="max-w-[800px]">
+                          <h4 className="mb-4 text-gray-700">Configuration — {ph.head_name}</h4>
+                          <div className="grid grid-cols-3 gap-3 mb-4">
                             {ph.calculation_method === 'Fixed' && (
-                              <div style={{ padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid #e5e7eb' }}>
-                                <div style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '0.25rem' }}>Fixed Amount</div>
-                                <div style={{ fontSize: '1.25rem', fontWeight: 600 }}>{formatCurrency(payHeadConfig?.fixed_amount)}</div>
+                              <div className="p-4 bg-white rounded-lg border border-gray-200">
+                                <div className="text-xs text-gray-500 mb-1">Fixed Amount</div>
+                                <div className="text-xl font-semibold">{formatCurrency(payHeadConfig?.fixed_amount)}</div>
                               </div>
                             )}
-
-                            {/* Percentage */}
                             {ph.calculation_method === 'Percentage' && (
                               <>
-                                <div style={{ padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid #e5e7eb' }}>
-                                  <div style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '0.25rem' }}>Percentage</div>
-                                  <div style={{ fontSize: '1.25rem', fontWeight: 600 }}>{payHeadConfig?.percentage}%</div>
+                                <div className="p-4 bg-white rounded-lg border border-gray-200">
+                                  <div className="text-xs text-gray-500 mb-1">Percentage</div>
+                                  <div className="text-xl font-semibold">{payHeadConfig?.percentage}%</div>
                                 </div>
-                                <div style={{ padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid #e5e7eb' }}>
-                                  <div style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '0.25rem' }}>Max Cap</div>
-                                  <div style={{ fontSize: '1.25rem', fontWeight: 600 }}>{payHeadConfig?.max_cap ? formatCurrency(payHeadConfig.max_cap) : 'None'}</div>
+                                <div className="p-4 bg-white rounded-lg border border-gray-200">
+                                  <div className="text-xs text-gray-500 mb-1">Max Cap</div>
+                                  <div className="text-xl font-semibold">{payHeadConfig?.max_cap ? formatCurrency(payHeadConfig.max_cap) : 'None'}</div>
                                 </div>
-                                <div style={{ padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid #e5e7eb' }}>
-                                  <div style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '0.25rem' }}>Based On</div>
-                                  <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-                                    {payHeadConfig?.is_gross_based ? 'Gross' : (payHeadConfig?.is_ctc_based ? 'CTC' : 'Basic')}
-                                  </div>
+                                <div className="p-4 bg-white rounded-lg border border-gray-200">
+                                  <div className="text-xs text-gray-500 mb-1">Based On</div>
+                                  <div className="text-sm font-semibold">{payHeadConfig?.is_gross_based ? 'Gross' : (payHeadConfig?.is_ctc_based ? 'CTC' : 'Basic')}</div>
                                 </div>
                               </>
                             )}
-
-                            {/* Formula */}
                             {ph.calculation_method === 'Formula' && (
-                              <div style={{ gridColumn: '1 / -1', padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid #e5e7eb' }}>
-                                <div style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '0.25rem' }}>Formula</div>
-                                <code style={{ fontSize: '0.875rem', background: '#f1f5f9', padding: '0.5rem 1rem', borderRadius: '0.25rem', display: 'block', fontFamily: 'monospace' }}>
-                                  {payHeadConfig?.formula_text || 'Not configured'}
-                                </code>
+                              <div className="col-span-3 p-4 bg-white rounded-lg border border-gray-200">
+                                <div className="text-xs text-gray-500 mb-1">Formula</div>
+                                <code className="text-sm bg-gray-100 px-4 py-2 rounded block font-mono">{payHeadConfig?.formula_text || 'Not configured'}</code>
                               </div>
                             )}
-
-                            {/* Slab */}
                             {ph.calculation_method === 'Slab' && (
-                              <div style={{ gridColumn: '1 / -1', padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid #e5e7eb' }}>
-                                <div style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '0.5rem' }}>Slab Structure</div>
+                              <div className="col-span-3 p-4 bg-white rounded-lg border border-gray-200">
+                                <div className="text-xs text-gray-500 mb-2">Slab Structure</div>
                                 {payHeadConfig?.slabs && (
-                                  <table style={{ width: '100%', fontSize: '0.85rem' }}>
+                                  <table className="w-full text-sm">
                                     <thead>
-                                      <tr style={{ background: '#f8fafc' }}>
-                                        <th style={{ padding: '0.5rem', textAlign: 'left' }}>Range Start</th>
-                                        <th style={{ padding: '0.5rem', textAlign: 'left' }}>Range End</th>
-                                        <th style={{ padding: '0.5rem', textAlign: 'left' }}>Percentage</th>
-                                        <th style={{ padding: '0.5rem', textAlign: 'left' }}>Fixed Amount</th>
+                                      <tr className="bg-gray-50">
+                                        <th className="px-2 py-2 text-left">Range Start</th>
+                                        <th className="px-2 py-2 text-left">Range End</th>
+                                        <th className="px-2 py-2 text-left">Percentage</th>
+                                        <th className="px-2 py-2 text-left">Fixed Amount</th>
                                       </tr>
                                     </thead>
                                     <tbody>
                                       {JSON.parse(payHeadConfig.slabs).map((slab, i) => (
                                         <tr key={i}>
-                                          <td style={{ padding: '0.5rem' }}>{formatCurrency(slab.range_start)}</td>
-                                          <td style={{ padding: '0.5rem' }}>{formatCurrency(slab.range_end)}</td>
-                                          <td style={{ padding: '0.5rem' }}>{slab.percentage}%</td>
-                                          <td style={{ padding: '0.5rem' }}>{formatCurrency(slab.amount)}</td>
+                                          <td className="px-2 py-2">{formatCurrency(slab.range_start)}</td>
+                                          <td className="px-2 py-2">{formatCurrency(slab.range_end)}</td>
+                                          <td className="px-2 py-2">{slab.percentage}%</td>
+                                          <td className="px-2 py-2">{formatCurrency(slab.amount)}</td>
                                         </tr>
                                       ))}
                                     </tbody>
@@ -627,36 +467,30 @@ export default function PayHeadConfig() {
                                 )}
                               </div>
                             )}
-
-                            {/* Prorata */}
                             {ph.calculation_method === 'Prorata' && (
                               <>
-                                <div style={{ padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid #e5e7eb' }}>
-                                  <div style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '0.25rem' }}>Base</div>
-                                  <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>{payHeadConfig?.prorata_base || 'CTC'}</div>
+                                <div className="p-4 bg-white rounded-lg border border-gray-200">
+                                  <div className="text-xs text-gray-500 mb-1">Base</div>
+                                  <div className="text-sm font-semibold">{payHeadConfig?.prorata_base || 'CTC'}</div>
                                 </div>
-                                <div style={{ gridColumn: '2 / -1', padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid #e5e7eb' }}>
-                                  <div style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '0.25rem' }}>Prorata Formula</div>
-                                  <code style={{ fontSize: '0.875rem', background: '#f1f5f9', padding: '0.5rem 1rem', borderRadius: '0.25rem', display: 'block', fontFamily: 'monospace' }}>
-                                    {payHeadConfig?.prorata_formula || 'Not configured'}
-                                  </code>
+                                <div className="col-span-2 p-4 bg-white rounded-lg border border-gray-200">
+                                  <div className="text-xs text-gray-500 mb-1">Prorata Formula</div>
+                                  <code className="text-sm bg-gray-100 px-4 py-2 rounded block font-mono">{payHeadConfig?.prorata_formula || 'Not configured'}</code>
                                 </div>
                               </>
                             )}
                           </div>
-
-                          {/* Applicability Toggles */}
-                          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                            <label className="checkbox-inline" style={{ cursor: 'pointer' }}>
-                              <input type="checkbox" checked={payHeadConfig?.is_esic_applicable} disabled />
+                          <div className="flex gap-4 flex-wrap">
+                            <label className={checkboxInline}>
+                              <input type="checkbox" checked={payHeadConfig?.is_esic_applicable} disabled className="w-4 h-4" />
                               <span>ESIC Applicable</span>
                             </label>
-                            <label className="checkbox-inline" style={{ cursor: 'pointer' }}>
-                              <input type="checkbox" checked={payHeadConfig?.is_pf_applicable} disabled />
+                            <label className={checkboxInline}>
+                              <input type="checkbox" checked={payHeadConfig?.is_pf_applicable} disabled className="w-4 h-4" />
                               <span>PF Applicable</span>
                             </label>
-                            <label className="checkbox-inline" style={{ cursor: 'pointer' }}>
-                              <input type="checkbox" checked={payHeadConfig?.is_manual_entry} disabled />
+                            <label className={checkboxInline}>
+                              <input type="checkbox" checked={payHeadConfig?.is_manual_entry} disabled className="w-4 h-4" />
                               <span>Manual Entry</span>
                             </label>
                           </div>
@@ -670,61 +504,46 @@ export default function PayHeadConfig() {
           </table>
         </div>
       </div>
-
       {/* Create/Edit Modal */}
       {showModal && (
-        <div className="modal-overlay" onClick={closeModal}>
-          <div className="modal-content large" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{editingPayHead ? 'Edit Pay Head' : 'Add Pay Head'}</h2>
-              <button className="close-btn" onClick={closeModal}>×</button>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[1000] p-6 animate-[fadeIn_0.2s_ease-out]" onClick={closeModal}>
+          <div className="bg-white rounded-xl shadow-xl max-w-[900px] w-full max-h-[90vh] overflow-y-auto animate-[scaleIn_0.2s_ease-out]" onClick={e => e.stopPropagation()}>
+            <div className="p-6 border-b border-gray-200">
+              <h2 className="m-0 text-gray-900">{editingPayHead ? 'Edit Pay Head' : 'Add Pay Head'}</h2>
             </div>
             <form onSubmit={handleSubmit}>
-              <div className="modal-body">
+              <div className="p-6">
                 {/* Basic Info */}
-                <div style={{ marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid #e5e7eb' }}>
-                  <h4 style={{ marginBottom: '1rem' }}>Basic Information</h4>
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Pay Head Name *</label>
-                      <input
-                        type="text"
-                        value={formData.head_name}
+                <div className="mb-6 pb-6 border-b border-gray-200">
+                  <h4 className="mb-4">Basic Information</h4>
+                  <div className={formRowClass}>
+                    <div className={formGroupClass}>
+                      <label className={labelClass}>Pay Head Name *</label>
+                      <input type="text" value={formData.head_name}
                         onChange={(e) => setFormData(prev => ({ ...prev, head_name: e.target.value }))}
-                        placeholder="e.g., Basic Salary"
-                        required
-                      />
+                        placeholder="e.g., Basic Salary" required className={inputClass} />
                     </div>
-                    <div className="form-group">
-                      <label>Head Code</label>
-                      <input
-                        type="text"
-                        value={formData.head_code}
+                    <div className={formGroupClass}>
+                      <label className={labelClass}>Head Code</label>
+                      <input type="text" value={formData.head_code}
                         onChange={(e) => setFormData(prev => ({ ...prev, head_code: e.target.value }))}
-                        placeholder="e.g., BASIC"
-                      />
+                        placeholder="e.g., BASIC" className={inputClass} />
                     </div>
                   </div>
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Head Type *</label>
-                      <select
-                        value={formData.head_type}
+                  <div className={formRowClass}>
+                    <div className={formGroupClass}>
+                      <label className={labelClass}>Head Type *</label>
+                      <select value={formData.head_type}
                         onChange={(e) => setFormData(prev => ({ ...prev, head_type: e.target.value }))}
-                        required
-                      >
-                        {HEAD_TYPES.map(type => (
-                          <option key={type} value={type}>{type}</option>
-                        ))}
+                        required className={selectClass}>
+                        {HEAD_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
                       </select>
                     </div>
-                    <div className="form-group">
-                      <label className="checkbox-inline" style={{ cursor: 'pointer', marginTop: '1.5rem' }}>
-                        <input
-                          type="checkbox"
-                          checked={formData.is_active}
+                    <div className={formGroupClass}>
+                      <label className={`${checkboxInline} mt-6`}>
+                        <input type="checkbox" checked={formData.is_active}
                           onChange={(e) => setFormData(prev => ({ ...prev, is_active: e.target.checked }))}
-                        />
+                          className="w-4 h-4 accent-blue-600" />
                         <span>Active</span>
                       </label>
                     </div>
@@ -732,76 +551,55 @@ export default function PayHeadConfig() {
                 </div>
 
                 {/* Calculation Method */}
-                <div style={{ marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid #e5e7eb' }}>
-                  <h4 style={{ marginBottom: '1rem' }}>Calculation Method</h4>
-                  <div className="form-group">
-                    <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+                <div className="mb-6 pb-6 border-b border-gray-200">
+                  <h4 className="mb-4">Calculation Method</h4>
+                  <div className={formGroupClass}>
+                    <div className="flex gap-2 mb-4">
                       {CALC_METHODS.map(method => (
-                        <button
-                          key={method}
-                          type="button"
-                          className={`btn ${formData.calculation_method === method ? 'btn-primary' : 'btn-secondary'}`}
-                          onClick={() => handleCalcMethodChange(method)}
-                        >
+                        <button key={method} type="button"
+                          className={`${btnBase} px-5 py-3 ${formData.calculation_method === method ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700 hover:border-blue-700' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 hover:border-gray-400'}`}
+                          onClick={() => handleCalcMethodChange(method)}>
                           {method}
                         </button>
                       ))}
                     </div>
 
-                    {/* Fixed Method */}
                     {formData.calculation_method === 'Fixed' && (
-                      <div className="form-group" style={{ maxWidth: '300px' }}>
-                        <label>Fixed Amount (₹)</label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={formData.fixed_amount}
+                      <div className={`${formGroupClass} max-w-[300px]`}>
+                        <label className={labelClass}>Fixed Amount (₹)</label>
+                        <input type="number" step="0.01" value={formData.fixed_amount}
                           onChange={(e) => setFormData(prev => ({ ...prev, fixed_amount: e.target.value }))}
-                          placeholder="0.00"
-                        />
+                          placeholder="0.00" className={inputClass} />
                       </div>
                     )}
 
-                    {/* Percentage Method */}
                     {formData.calculation_method === 'Percentage' && (
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
-                        <div className="form-group">
-                          <label>Percentage (%)</label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={formData.percentage}
+                      <div className="grid grid-cols-3 gap-4">
+                        <div className={formGroupClass}>
+                          <label className={labelClass}>Percentage (%)</label>
+                          <input type="number" step="0.01" value={formData.percentage}
                             onChange={(e) => setFormData(prev => ({ ...prev, percentage: e.target.value }))}
-                            placeholder="0.00"
-                          />
+                            placeholder="0.00" className={inputClass} />
                         </div>
-                        <div className="form-group">
-                          <label>Maximum Cap (₹)</label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={formData.max_cap}
+                        <div className={formGroupClass}>
+                          <label className={labelClass}>Maximum Cap (₹)</label>
+                          <input type="number" step="0.01" value={formData.max_cap}
                             onChange={(e) => setFormData(prev => ({ ...prev, max_cap: e.target.value }))}
-                            placeholder="No cap"
-                          />
+                            placeholder="No cap" className={inputClass} />
                         </div>
-                        <div className="form-group">
-                          <label>Based On</label>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
-                            <label className="checkbox-inline" style={{ cursor: 'pointer' }}>
-                              <input
-                                type="checkbox"
-                                checked={formData.is_ctc_based}
+                        <div className={formGroupClass}>
+                          <label className={labelClass}>Based On</label>
+                          <div className="flex flex-col gap-2 mt-2">
+                            <label className={checkboxInline}>
+                              <input type="checkbox" checked={formData.is_ctc_based}
                                 onChange={(e) => setFormData(prev => ({ ...prev, is_ctc_based: e.target.checked, is_gross_based: false }))}
-                              />
+                                className="w-4 h-4 accent-blue-600" />
                               <span>CTC Based</span>
                             </label>
-                            <label className="checkbox-inline" style={{ cursor: 'pointer' }}>
-                              <input
-                                type="checkbox"
-                                checked={formData.is_gross_based}
+                            <label className={checkboxInline}>
+                              <input type="checkbox" checked={formData.is_gross_based}
                                 onChange={(e) => setFormData(prev => ({ ...prev, is_gross_based: e.target.checked, is_ctc_based: false }))}
-                              />
+                                className="w-4 h-4 accent-blue-600" />
                               <span>Gross Based</span>
                             </label>
                           </div>
@@ -809,82 +607,49 @@ export default function PayHeadConfig() {
                       </div>
                     )}
 
-                    {/* Formula Method */}
                     {formData.calculation_method === 'Formula' && (
                       <div>
-                        <div className="form-group">
-                          <label>Formula *</label>
-                          <textarea
-                            value={formData.formula_text}
+                        <div className={formGroupClass}>
+                          <label className={labelClass}>Formula *</label>
+                          <textarea value={formData.formula_text}
                             onChange={(e) => setFormData(prev => ({ ...prev, formula_text: e.target.value }))}
-                            placeholder="e.g., [CTC] * 0.4 or [BASIC] + [HRA]"
-                            rows={3}
-                            style={{ fontFamily: 'monospace' }}
-                          />
+                            placeholder="e.g., [CTC] * 0.4 or [BASIC] + [HRA]" rows={3}
+                            className={`${inputClass} resize-y min-h-[100px] font-mono`} />
                         </div>
-
-                        {/* Variable Picker */}
-                        <div style={{ marginBottom: '1rem' }}>
-                          <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: '#6b7280' }}>
-                            Insert Variable:
-                          </label>
-                          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                        <div className="mb-4">
+                          <label className="block text-sm font-medium mb-2 text-gray-500">Insert Variable:</label>
+                          <div className="flex gap-2 flex-wrap">
                             {VARIABLES.map(v => (
-                              <button
-                                key={v.code}
-                                type="button"
-                                className="btn btn-sm btn-secondary"
-                                onClick={() => insertVariable(v.code)}
-                                title={v.description}
-                              >
+                              <button key={v.code} type="button" className={`${btnSecondary} ${btnSm}`}
+                                onClick={() => insertVariable(v.code)} title={v.description}>
                                 [{v.code}]
                               </button>
                             ))}
                           </div>
                         </div>
-
-                        {/* Formula Validation & Preview */}
-                        <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                          <div className="form-group" style={{ flex: 1, minWidth: '150px' }}>
-                            <label>Sample CTC (for preview)</label>
-                            <input
-                              type="number"
-                              value={previewCtc}
-                              onChange={(e) => setPreviewCtc(e.target.value)}
-                              placeholder="600000"
-                            />
+                        <div className="flex gap-4 items-end flex-wrap">
+                          <div className={`${formGroupClass} flex-1 min-w-[150px]`}>
+                            <label className={labelClass}>Sample CTC (for preview)</label>
+                            <input type="number" value={previewCtc} onChange={(e) => setPreviewCtc(e.target.value)}
+                              placeholder="600000" className={inputClass} />
                           </div>
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            onClick={handlePreviewFormula}
-                          >
-                            <Calculator size={16} />
-                            Preview
+                          <button type="button" className={btnSecondary} onClick={handlePreviewFormula}>
+                            <Calculator size={16} /> Preview
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-primary"
-                            onClick={handleValidateFormula}
-                          >
-                            <Check size={16} />
-                            Validate
+                          <button type="button" className={btnPrimary} onClick={handleValidateFormula}>
+                            <Check size={16} /> Validate
                           </button>
                         </div>
-
-                        {/* Preview/Validation Results */}
                         {(previewResult || validationResult) && (
-                          <div style={{ marginTop: '1rem', padding: '1rem', background: '#f0fdf4', borderRadius: '0.5rem', border: '1px solid #bbf7d0' }}>
+                          <div className="mt-4 p-4 bg-green-50 rounded-lg border border-green-200">
                             {previewResult && (
-                              <div style={{ marginBottom: '0.5rem' }}>
-                                <span style={{ fontSize: '0.75rem', color: '#166534' }}>PREVIEW RESULT</span>
-                                <div style={{ fontSize: '1.25rem', fontWeight: 600, color: '#166534' }}>
-                                  {formatCurrency(previewResult.preview_value)}
-                                </div>
+                              <div className="mb-2">
+                                <span className="text-xs text-green-700">PREVIEW RESULT</span>
+                                <div className="text-xl font-semibold text-green-700">{formatCurrency(previewResult.preview_value)}</div>
                               </div>
                             )}
                             {validationResult && (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: validationResult.valid ? '#166534' : '#dc2626' }}>
+                              <div className={`flex items-center gap-2 ${validationResult.valid ? 'text-green-700' : 'text-red-600'}`}>
                                 {validationResult.valid ? <Check size={16} /> : <X size={16} />}
                                 <span>{validationResult.message}</span>
                               </div>
@@ -894,105 +659,66 @@ export default function PayHeadConfig() {
                       </div>
                     )}
 
-                    {/* Slab Method */}
                     {formData.calculation_method === 'Slab' && (
                       <div>
-                        <div style={{ marginBottom: '1rem' }}>
-                          <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem' }}>
-                            Slab Definition
-                          </label>
-                          <table style={{ width: '100%', fontSize: '0.875rem', borderCollapse: 'collapse' }}>
+                        <div className="mb-4">
+                          <label className="block text-sm font-medium mb-2">Slab Definition</label>
+                          <table className="w-full text-sm border-collapse">
                             <thead>
-                              <tr style={{ background: '#f8fafc' }}>
-                                <th style={{ padding: '0.5rem', textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>Range Start (₹)</th>
-                                <th style={{ padding: '0.5rem', textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>Range End (₹)</th>
-                                <th style={{ padding: '0.5rem', textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>Percentage (%)</th>
-                                <th style={{ padding: '0.5rem', textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>Fixed Amount (₹)</th>
-                                <th style={{ padding: '0.5rem', borderBottom: '1px solid #e5e7eb' }}></th>
+                              <tr className="bg-gray-50">
+                                <th className="px-2 py-2 text-left border-b border-gray-200">Range Start (₹)</th>
+                                <th className="px-2 py-2 text-left border-b border-gray-200">Range End (₹)</th>
+                                <th className="px-2 py-2 text-left border-b border-gray-200">Percentage (%)</th>
+                                <th className="px-2 py-2 text-left border-b border-gray-200">Fixed Amount (₹)</th>
+                                <th className="px-2 py-2 border-b border-gray-200"></th>
                               </tr>
                             </thead>
                             <tbody>
                               {formData.slabs.map((slab, index) => (
                                 <tr key={index}>
-                                  <td style={{ padding: '0.25rem' }}>
-                                    <input
-                                      type="number"
-                                      value={slab.range_start}
-                                      onChange={(e) => handleSlabChange(index, 'range_start', e.target.value)}
-                                      style={{ width: '100%', padding: '0.5rem', border: '1px solid #e5e7eb', borderRadius: '0.25rem' }}
-                                    />
-                                  </td>
-                                  <td style={{ padding: '0.25rem' }}>
-                                    <input
-                                      type="number"
-                                      value={slab.range_end}
-                                      onChange={(e) => handleSlabChange(index, 'range_end', e.target.value)}
-                                      style={{ width: '100%', padding: '0.5rem', border: '1px solid #e5e7eb', borderRadius: '0.25rem' }}
-                                    />
-                                  </td>
-                                  <td style={{ padding: '0.25rem' }}>
-                                    <input
-                                      type="number"
-                                      step="0.01"
-                                      value={slab.percentage}
-                                      onChange={(e) => handleSlabChange(index, 'percentage', e.target.value)}
-                                      style={{ width: '100%', padding: '0.5rem', border: '1px solid #e5e7eb', borderRadius: '0.25rem' }}
-                                    />
-                                  </td>
-                                  <td style={{ padding: '0.25rem' }}>
-                                    <input
-                                      type="number"
-                                      step="0.01"
-                                      value={slab.amount}
-                                      onChange={(e) => handleSlabChange(index, 'amount', e.target.value)}
-                                      style={{ width: '100%', padding: '0.5rem', border: '1px solid #e5e7eb', borderRadius: '0.25rem' }}
-                                    />
-                                  </td>
-                                  <td style={{ padding: '0.25rem' }}>
-                                    <button
-                                      type="button"
-                                      className="btn-icon btn-icon-danger"
-                                      onClick={() => removeSlabRow(index)}
-                                      disabled={formData.slabs.length <= 1}
-                                    >
-                                      <Trash2 size={14} />
-                                    </button>
-                                  </td>
+                                  <td className="p-1"><input type="number" value={slab.range_start}
+                                    onChange={(e) => handleSlabChange(index, 'range_start', e.target.value)}
+                                    className="w-full px-2 py-2 border border-gray-300 rounded" /></td>
+                                  <td className="p-1"><input type="number" value={slab.range_end}
+                                    onChange={(e) => handleSlabChange(index, 'range_end', e.target.value)}
+                                    className="w-full px-2 py-2 border border-gray-300 rounded" /></td>
+                                  <td className="p-1"><input type="number" step="0.01" value={slab.percentage}
+                                    onChange={(e) => handleSlabChange(index, 'percentage', e.target.value)}
+                                    className="w-full px-2 py-2 border border-gray-300 rounded" /></td>
+                                  <td className="p-1"><input type="number" step="0.01" value={slab.amount}
+                                    onChange={(e) => handleSlabChange(index, 'amount', e.target.value)}
+                                    className="w-full px-2 py-2 border border-gray-300 rounded" /></td>
+                                  <td className="p-1"><button type="button" className={btnIconDanger}
+                                    onClick={() => removeSlabRow(index)} disabled={formData.slabs.length <= 1}>
+                                    <Trash2 size={14} /></button></td>
                                 </tr>
                               ))}
                             </tbody>
                           </table>
                         </div>
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={addSlabRow}>
-                          + Add Slab Row
-                        </button>
+                        <button type="button" className={`${btnSecondary} ${btnSm}`} onClick={addSlabRow}>+ Add Slab Row</button>
                       </div>
                     )}
 
-                    {/* Prorata Method */}
                     {formData.calculation_method === 'Prorata' && (
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                        <div className="form-group">
-                          <label>Base *</label>
-                          <select
-                            value={formData.prorata_base}
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className={formGroupClass}>
+                          <label className={labelClass}>Base *</label>
+                          <select value={formData.prorata_base}
                             onChange={(e) => setFormData(prev => ({ ...prev, prorata_base: e.target.value }))}
-                          >
+                            className={selectClass}>
                             <option value="CTC">CTC</option>
                             <option value="BASIC">Basic Salary</option>
                             <option value="HRA">HRA</option>
                             <option value="GROSS">Gross</option>
                           </select>
                         </div>
-                        <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                          <label>Prorata Formula *</label>
-                          <textarea
-                            value={formData.prorata_formula}
+                        <div className={`${formGroupClass} col-span-2`}>
+                          <label className={labelClass}>Prorata Formula *</label>
+                          <textarea value={formData.prorata_formula}
                             onChange={(e) => setFormData(prev => ({ ...prev, prorata_formula: e.target.value }))}
-                            placeholder="e.g., ([CTC] / 30) * [DAYS_PRESENT]"
-                            rows={2}
-                            style={{ fontFamily: 'monospace' }}
-                          />
+                            placeholder="e.g., ([CTC] / 30) * [DAYS_PRESENT]" rows={2}
+                            className={`${inputClass} resize-y min-h-[80px] font-mono`} />
                         </div>
                       </div>
                     )}
@@ -1001,39 +727,33 @@ export default function PayHeadConfig() {
 
                 {/* Applicability Toggles */}
                 <div>
-                  <h4 style={{ marginBottom: '1rem' }}>Applicability</h4>
-                  <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap' }}>
-                    <label className="checkbox-inline" style={{ cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={formData.is_esic_applicable}
+                  <h4 className="mb-4">Applicability</h4>
+                  <div className="flex gap-6 flex-wrap">
+                    <label className={checkboxInline}>
+                      <input type="checkbox" checked={formData.is_esic_applicable}
                         onChange={(e) => setFormData(prev => ({ ...prev, is_esic_applicable: e.target.checked }))}
-                      />
+                        className="w-4 h-4 accent-blue-600" />
                       <span>ESIC Applicable</span>
                     </label>
-                    <label className="checkbox-inline" style={{ cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={formData.is_pf_applicable}
+                    <label className={checkboxInline}>
+                      <input type="checkbox" checked={formData.is_pf_applicable}
                         onChange={(e) => setFormData(prev => ({ ...prev, is_pf_applicable: e.target.checked }))}
-                      />
+                        className="w-4 h-4 accent-blue-600" />
                       <span>PF Applicable</span>
                     </label>
-                    <label className="checkbox-inline" style={{ cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={formData.is_manual_entry}
+                    <label className={checkboxInline}>
+                      <input type="checkbox" checked={formData.is_manual_entry}
                         onChange={(e) => setFormData(prev => ({ ...prev, is_manual_entry: e.target.checked }))}
-                      />
+                        className="w-4 h-4 accent-blue-600" />
                       <span>Manual Entry Allowed</span>
                     </label>
                   </div>
                 </div>
               </div>
 
-              <div className="modal-footer">
-                <button type="button" onClick={closeModal} className="btn btn-secondary">Cancel</button>
-                <button type="submit" className="btn btn-primary">
+              <div className="p-6 border-t border-gray-200 flex justify-end gap-3">
+                <button type="button" onClick={closeModal} className={btnSecondary}>Cancel</button>
+                <button type="submit" className={btnPrimary}>
                   {editingPayHead ? 'Update Pay Head' : 'Create Pay Head'}
                 </button>
               </div>
@@ -1046,9 +766,7 @@ export default function PayHeadConfig() {
         isOpen={confirmDelete !== null}
         title="Delete Pay Head"
         message="Are you sure you want to delete this pay head? This action cannot be undone."
-        confirmText="Delete"
-        cancelText="Cancel"
-        variant="danger"
+        confirmText="Delete" cancelText="Cancel" variant="danger"
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

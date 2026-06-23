@@ -44,32 +44,36 @@ export default function Departments() {
     }
   }
 
+  const inputClass = 'w-full px-4 py-3 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white transition-colors duration-150 focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]'
+  const btnPrimary = 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-[0.9375rem] font-medium border border-blue-600 bg-blue-600 text-white cursor-pointer transition-colors duration-150 hover:bg-blue-700 hover:border-blue-700'
+
   return (
-    <div className="card">
-      <h3>Departments</h3>
-      <form onSubmit={submit} className="form">
-        <input 
-          placeholder="Department ID" 
-          value={deptIdInput} 
-          onChange={e => {
-            setDeptIdInput(e.target.value)
-            setDeptIdDirty(true)
-          }} 
+    <section className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+      <h3 className="text-gray-900 mb-0">Departments</h3>
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <input
+          placeholder="Department ID"
+          value={deptIdInput}
+          onChange={e => { setDeptIdInput(e.target.value); setDeptIdDirty(true) }}
           required
+          className={inputClass}
         />
-        <input 
-          placeholder="Department Name" 
-          value={deptName} 
-          onChange={e => setDeptName(e.target.value)} 
+        <input
+          placeholder="Department Name"
+          value={deptName}
+          onChange={e => setDeptName(e.target.value)}
           required
+          className={inputClass}
         />
-        <button type="submit">Add</button>
+        <button type="submit" className={btnPrimary}>Add</button>
       </form>
-      <ul>
+      <ul className="mt-4">
         {list.map((d) => (
-          <li key={d.dept_id}>{d.dept_id} - {d.dept_name}</li>
+          <li key={d.dept_id} className="py-3 px-3 border-b border-gray-100 last:border-b-0">
+            {d.dept_id} - {d.dept_name}
+          </li>
         ))}
       </ul>
-    </div>
+    </section>
   )
 }

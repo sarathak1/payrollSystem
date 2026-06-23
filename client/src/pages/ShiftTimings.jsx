@@ -38,10 +38,10 @@ export default function ShiftTimings() {
     const res = await fetch('/api/shift-timings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ 
+      body: JSON.stringify({
         shift_id: shiftIdInput.trim() || undefined,
-        shift_name: shiftName, 
-        start_time: startTime, 
+        shift_name: shiftName,
+        start_time: startTime,
         end_time: endTime,
         min_hrs_half_day: parseFloat(minHrsHalfDay),
         min_hrs_full_day: parseFloat(minHrsFullDay),
@@ -62,54 +62,60 @@ export default function ShiftTimings() {
     }
   }
 
+  const inputClass = 'w-full px-4 py-3 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white transition-colors duration-150 focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]'
+  const btnPrimary = 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-[0.9375rem] font-medium border border-blue-600 bg-blue-600 text-white cursor-pointer transition-colors duration-150 hover:bg-blue-700 hover:border-blue-700'
+
   return (
-    <div className="card">
-      <h3>Shift Timings</h3>
-      <form onSubmit={submit} className="form">
-        <input 
-          placeholder="Shift ID" 
-          value={shiftIdInput} 
-          onChange={e => {
-            setShiftIdInput(e.target.value)
-            setShiftIdDirty(true)
-          }} 
+    <section className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+      <h3 className="text-gray-900 mb-0">Shift Timings</h3>
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <input
+          placeholder="Shift ID"
+          value={shiftIdInput}
+          onChange={e => { setShiftIdInput(e.target.value); setShiftIdDirty(true) }}
           required
+          className={inputClass}
         />
-        <input 
-          placeholder="Shift Name" 
-          value={shiftName} 
-          onChange={e => setShiftName(e.target.value)} 
+        <input
+          placeholder="Shift Name"
+          value={shiftName}
+          onChange={e => setShiftName(e.target.value)}
           required
+          className={inputClass}
         />
-        <input 
-          type="time" 
-          placeholder="Start Time" 
-          value={startTime} 
-          onChange={e => setStartTime(e.target.value)} 
+        <input
+          type="time"
+          placeholder="Start Time"
+          value={startTime}
+          onChange={e => setStartTime(e.target.value)}
           required
+          className={inputClass}
         />
-        <input 
-          type="time" 
-          placeholder="End Time" 
-          value={endTime} 
-          onChange={e => setEndTime(e.target.value)} 
+        <input
+          type="time"
+          placeholder="End Time"
+          value={endTime}
+          onChange={e => setEndTime(e.target.value)}
           required
+          className={inputClass}
         />
-        <input 
-          type="number" 
+        <input
+          type="number"
           step="0.5"
-          placeholder="Min Hrs Half Day" 
-          value={minHrsHalfDay} 
-          onChange={e => setMinHrsHalfDay(e.target.value)} 
+          placeholder="Min Hrs Half Day"
+          value={minHrsHalfDay}
+          onChange={e => setMinHrsHalfDay(e.target.value)}
           required
+          className={inputClass}
         />
-        <input 
-          type="number" 
+        <input
+          type="number"
           step="0.5"
-          placeholder="Min Hrs Full Day" 
-          value={minHrsFullDay} 
-          onChange={e => setMinHrsFullDay(e.target.value)} 
+          placeholder="Min Hrs Full Day"
+          value={minHrsFullDay}
+          onChange={e => setMinHrsFullDay(e.target.value)}
           required
+          className={inputClass}
         />
         <input
           type="number"
@@ -118,16 +124,17 @@ export default function ShiftTimings() {
           placeholder="Late Allowed Minutes"
           value={lateAllowedMinutes}
           onChange={e => setLateAllowedMinutes(e.target.value)}
+          className={inputClass}
         />
-        <button type="submit">Add</button>
+        <button type="submit" className={btnPrimary}>Add</button>
       </form>
-      <ul>
+      <ul className="mt-4">
         {list.map((s) => (
-          <li key={s.shift_id}>
+          <li key={s.shift_id} className="py-3 px-3 border-b border-gray-100 last:border-b-0">
             {s.shift_id} - {s.shift_name} ({s.start_time} - {s.end_time}) Late: {s.late_allowed_minutes || 0}min
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   )
 }

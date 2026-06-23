@@ -227,7 +227,6 @@ export default function MastersSetup() {
     navigate('/setup/company')
   }
 
-  // Format time from DateTime to 12-hour AM/PM format
   const formatTime = (dateTime) => {
     if (!dateTime) return ''
     const hours = parseInt(dateTime.slice(11, 13))
@@ -235,7 +234,6 @@ export default function MastersSetup() {
     return `${hours % 12 || 12}:${minutes} ${hours >= 12 ? 'PM' : 'AM'}`
   }
 
-  // Filtered lists
   const deptFilterValue = deptName.trim().toLowerCase()
   const desigFilterValue = desigName.trim().toLowerCase()
   const shiftFilterValue = shiftName.trim().toLowerCase()
@@ -254,163 +252,125 @@ export default function MastersSetup() {
     ? payHeadList.filter(p => p.head_name?.toLowerCase().includes(payHeadFilterValue))
     : payHeadList
 
+  const renderListItem = (key, span, isActive, onToggle) => (
+    <div
+      key={key}
+      style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', padding: '0.75rem', borderBottom: '1px solid var(--color-gray-100)', opacity: isActive === false ? 0.65 : 1 }}
+    >
+      <span>{span}</span>
+      {isActive === false && (
+        <span className="badge badge-warning">Inactive</span>
+      )}
+      <button className="btn btn-secondary btn-sm" onClick={onToggle}>
+        {isActive === false ? 'Activate' : 'Deactivate'}
+      </button>
+    </div>
+  )
+
   return (
-    <div className="setup-page">
+    <div>
       <div className="setup-header">
         <h2>Masters Setup</h2>
         <p>Configure departments, designations, shifts, and pay heads</p>
       </div>
 
-      <div className="setup-grid">
+      <div className="form-row" style={{ marginBottom: '2rem' }}>
         {/* Departments */}
-        <div className="setup-section">
+        <div className="card">
           <h3>Departments</h3>
-          <form onSubmit={addDepartment} className="setup-form">
-            <input
-              placeholder="Department ID"
-              value={deptIdInput}
-              onChange={e => {
-                setDeptIdInput(e.target.value)
-                setDeptIdDirty(true)
-              }}
-              required
-            />
-            <input placeholder="Department Name" value={deptName} onChange={e => setDeptName(e.target.value)} required />
+          <form onSubmit={addDepartment}>
+            <div className="form-group">
+              <input
+                placeholder="Department ID"
+                value={deptIdInput}
+                onChange={e => { setDeptIdInput(e.target.value); setDeptIdDirty(true) }}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <input placeholder="Department Name" value={deptName} onChange={e => setDeptName(e.target.value)} required />
+            </div>
             <button type="submit" className="btn btn-primary">Add Department</button>
           </form>
-          <div className="list-container">
-            {filteredDepts.map(d => (
-              <div key={d.dept_id} className={`list-item ${d.is_active === false ? 'inactive-item' : ''}`}>
-                <span>ID: {d.dept_id} - {d.dept_name}</span>
-                {d.is_active === false && <span className="badge-inactive">Inactive</span>}
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => toggleDepartmentActive(d.dept_id, d.is_active !== false)}
-                >
-                  {d.is_active === false ? 'Activate' : 'Deactivate'}
-                </button>
-              </div>
-            ))}
+          <div className="max-h-[300px] overflow-y-auto bg-white rounded-lg border border-gray-200 p-2">
+            {filteredDepts.map(d => renderListItem(d.dept_id, `ID: ${d.dept_id} - ${d.dept_name}`, d.is_active !== false,
+              () => toggleDepartmentActive(d.dept_id, d.is_active !== false)))}
           </div>
         </div>
 
         {/* Designations */}
-        <div className="setup-section">
+        <div className="card">
           <h3>Designations</h3>
-          <form onSubmit={addDesignation} className="setup-form">
-            <input
-              placeholder="Designation ID"
-              value={desigIdInput}
-              onChange={e => {
-                setDesigIdInput(e.target.value)
-                setDesigIdDirty(true)
-              }}
-              required
-            />
-            <input placeholder="Designation Name" value={desigName} onChange={e => setDesigName(e.target.value)} required />
-            <select value={deptId} onChange={e => setDeptId(e.target.value)} required>
-              <option value="">Select Department</option>
-              {deptList.filter(d => d.is_active !== false).map(d => (
-                <option key={d.dept_id} value={d.dept_id}>{d.dept_name}</option>
-              ))}
-            </select>
+          <form onSubmit={addDesignation}>
+            <div className="form-group">
+              <input
+                placeholder="Designation ID"
+                value={desigIdInput}
+                onChange={e => { setDesigIdInput(e.target.value); setDesigIdDirty(true) }}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <input placeholder="Designation Name" value={desigName} onChange={e => setDesigName(e.target.value)} required />
+            </div>
+            <div className="form-group">
+              <select value={deptId} onChange={e => setDeptId(e.target.value)} required>
+                <option value="">Select Department</option>
+                {deptList.filter(d => d.is_active !== false).map(d => (
+                  <option key={d.dept_id} value={d.dept_id}>{d.dept_name}</option>
+                ))}
+              </select>
+            </div>
             <button type="submit" className="btn btn-primary">Add Designation</button>
           </form>
-          <div className="list-container">
-            {filteredDesigs.map(d => (
-              <div key={d.desig_id} className={`list-item ${d.is_active === false ? 'inactive-item' : ''}`}>
-                <span>ID: {d.desig_id} - {d.desig_name} - {d.department?.dept_name || `Dept: ${d.dept_id} (missing)`}</span>
-                {d.is_active === false && <span className="badge-inactive">Inactive</span>}
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => toggleDesignationActive(d.desig_id, d.is_active !== false)}
-                >
-                  {d.is_active === false ? 'Activate' : 'Deactivate'}
-                </button>
-              </div>
-            ))}
+          <div className="max-h-[300px] overflow-y-auto bg-white rounded-lg border border-gray-200 p-2">
+            {filteredDesigs.map(d => renderListItem(d.desig_id, `ID: ${d.desig_id} - ${d.desig_name} - ${d.department?.dept_name || `Dept: ${d.dept_id} (missing)`}`, d.is_active !== false,
+              () => toggleDesignationActive(d.desig_id, d.is_active !== false)))}
           </div>
         </div>
 
         {/* Shift Timings */}
-        <div className="setup-section">
+        <div className="card">
           <h3>Shift Timings</h3>
-          <form onSubmit={addShift} className="setup-form">
-            <input
-              placeholder="Shift ID"
-              value={shiftIdInput}
-              onChange={e => {
-                setShiftIdInput(e.target.value)
-                setShiftIdDirty(true)
-              }}
-              required
-            />
-            <input placeholder="Shift Name" value={shiftName} onChange={e => setShiftName(e.target.value)} required />
-            <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} required />
-            <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} required />
-            <input type="number" step="0.5" placeholder="Min Hrs Half Day" value={minHrsHalfDay} onChange={e => setMinHrsHalfDay(e.target.value)} required />
-            <input type="number" step="0.5" placeholder="Min Hrs Full Day" value={minHrsFullDay} onChange={e => setMinHrsFullDay(e.target.value)} required />
-            <input
-              type="number"
-              step="1"
-              min="0"
-              placeholder="Late Allowed Minutes"
-              value={lateAllowedMinutes}
-              onChange={e => setLateAllowedMinutes(e.target.value)}
-            />
+          <form onSubmit={addShift}>
+            <div className="form-group"><input placeholder="Shift ID" value={shiftIdInput} onChange={e => { setShiftIdInput(e.target.value); setShiftIdDirty(true) }} required /></div>
+            <div className="form-group"><input placeholder="Shift Name" value={shiftName} onChange={e => setShiftName(e.target.value)} required /></div>
+            <div className="form-group"><input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} required /></div>
+            <div className="form-group"><input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} required /></div>
+            <div className="form-group"><input type="number" step="0.5" placeholder="Min Hrs Half Day" value={minHrsHalfDay} onChange={e => setMinHrsHalfDay(e.target.value)} required /></div>
+            <div className="form-group"><input type="number" step="0.5" placeholder="Min Hrs Full Day" value={minHrsFullDay} onChange={e => setMinHrsFullDay(e.target.value)} required /></div>
+            <div className="form-group"><input type="number" step="1" min="0" placeholder="Late Allowed Minutes" value={lateAllowedMinutes} onChange={e => setLateAllowedMinutes(e.target.value)} /></div>
             <button type="submit" className="btn btn-primary">Add Shift</button>
           </form>
-          <div className="list-container">
-            {filteredShifts.map(s => (
-              <div key={s.shift_id} className={`list-item ${s.is_active === false ? 'inactive-item' : ''}`}>
-                <span>{s.shift_name} ({formatTime(s.start_time)} - {formatTime(s.end_time)}) Late: {s.late_allowed_minutes || 0}min</span>
-                {s.is_active === false && <span className="badge-inactive">Inactive</span>}
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => toggleShiftActive(s.shift_id, s.is_active !== false)}
-                >
-                  {s.is_active === false ? 'Activate' : 'Deactivate'}
-                </button>
-              </div>
-            ))}
+          <div className="max-h-[300px] overflow-y-auto bg-white rounded-lg border border-gray-200 p-2">
+            {filteredShifts.map(s => renderListItem(s.shift_id, `${s.shift_name} (${formatTime(s.start_time)} - ${formatTime(s.end_time)}) Late: ${s.late_allowed_minutes || 0}min`, s.is_active !== false,
+              () => toggleShiftActive(s.shift_id, s.is_active !== false)))}
           </div>
         </div>
 
         {/* Pay Heads */}
-        <div className="setup-section">
+        <div className="card">
           <h3>Pay Heads</h3>
-          <form onSubmit={addPayHead} className="setup-form">
-            <input
-              placeholder="Head Code (e.g. E001)"
-              value={headCodeInput}
-              onChange={e => { setHeadCodeInput(e.target.value.toUpperCase()); setHeadCodeDirty(true) }}
-            />
-            <input placeholder="Pay Head Name" value={headName} onChange={e => setHeadName(e.target.value)} required />
-            <select value={headType} onChange={e => { setHeadType(e.target.value); setHeadCodeDirty(false) }} required>
-              <option value="Earning">Earning</option>
-              <option value="Deduction">Deduction</option>
-              <option value="Reimbursement">Reimbursement</option>
-            </select>
+          <form onSubmit={addPayHead}>
+            <div className="form-group"><input placeholder="Head Code (e.g. E001)" value={headCodeInput} onChange={e => { setHeadCodeInput(e.target.value.toUpperCase()); setHeadCodeDirty(true) }} /></div>
+            <div className="form-group"><input placeholder="Pay Head Name" value={headName} onChange={e => setHeadName(e.target.value)} required /></div>
+            <div className="form-group">
+              <select value={headType} onChange={e => { setHeadType(e.target.value); setHeadCodeDirty(false) }} required>
+                <option value="Earning">Earning</option>
+                <option value="Deduction">Deduction</option>
+                <option value="Reimbursement">Reimbursement</option>
+              </select>
+            </div>
             <button type="submit" className="btn btn-primary">Add Pay Head</button>
           </form>
-          <div className="list-container">
-            {filteredPayHeads.map(p => (
-              <div key={p.pay_id} className={`list-item ${p.is_active === false ? 'inactive-item' : ''}`}>
-                <span>ID: {p.head_code} - {p.head_name} ({p.head_type})</span>
-                {p.is_active === false && <span className="badge-inactive">Inactive</span>}
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => togglePayHeadActive(p.pay_id, p.is_active !== false)}
-                >
-                  {p.is_active === false ? 'Activate' : 'Deactivate'}
-                </button>
-              </div>
-            ))}
+          <div className="max-h-[300px] overflow-y-auto bg-white rounded-lg border border-gray-200 p-2">
+            {filteredPayHeads.map(p => renderListItem(p.pay_id, `ID: ${p.head_code} - ${p.head_name} (${p.head_type})`, p.is_active !== false,
+              () => togglePayHeadActive(p.pay_id, p.is_active !== false)))}
           </div>
         </div>
       </div>
 
-      <div className="wizard-actions">
+      <div className="flex justify-between pt-6" style={{ borderTop: '1px solid var(--color-gray-200)' }}>
         <button onClick={handleBack} className="btn btn-secondary">← Back</button>
         <button onClick={handleNext} className="btn btn-primary">Next: Employee Setup →</button>
       </div>

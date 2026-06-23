@@ -119,45 +119,61 @@ export default function Branches() {
     : list
 
   return (
-    <div className="card">
-      <h3>Branches</h3>
-      <form onSubmit={submit} className="form">
-        <input
-          placeholder="Branch ID (e.g. BR-0001)"
-          value={brnIdInput}
-          onChange={e => { setBrnIdInput(e.target.value.toUpperCase()); setBrnIdDirty(true) }}
-        />
-        <input
-          placeholder="Branch Name"
-          value={branchName}
-          onChange={handleNameChange}
-          required
-        />
-        {nameError && <span className="error-text">{nameError}</span>}
-        <select value={scid} onChange={handleSubCompanyChange} required>
-          <option value="">Select Sub Company</option>
-          {subCompanies.filter(sc => sc.is_active !== false).map(sc => (
-            <option key={sc.s_cmp_id} value={sc.s_cmp_id}>
-              {sc.s_cmp_id} - {sc.s_company_name}
-            </option>
-          ))}
-        </select>
-        <button type="submit" disabled={!!nameError}>Add</button>
+    <section className="card">
+      <h3 style={{ marginBottom: 0 }}>Branches</h3>
+      <form onSubmit={submit}>
+        <div className="form-group">
+          <input
+            placeholder="Branch ID (e.g. BR-0001)"
+            value={brnIdInput}
+            onChange={e => { setBrnIdInput(e.target.value.toUpperCase()); setBrnIdDirty(true) }}
+          />
+        </div>
+        <div className="form-group">
+          <input
+            placeholder="Branch Name"
+            value={branchName}
+            onChange={handleNameChange}
+            required
+          />
+        </div>
+        {nameError && <div className="form-error">{nameError}</div>}
+        <div className="form-group">
+          <select value={scid} onChange={handleSubCompanyChange} required>
+            <option value="">Select Sub Company</option>
+            {subCompanies.filter(sc => sc.is_active !== false).map(sc => (
+              <option key={sc.s_cmp_id} value={sc.s_cmp_id}>
+                {sc.s_cmp_id} - {sc.s_company_name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div style={{ marginTop: '0.5rem' }}>
+          <button type="submit" disabled={!!nameError} className="btn btn-primary">Add</button>
+        </div>
       </form>
-      <ul>
+      <ul className="mt-4">
         {filteredList.map((b) => (
-          <li key={b.brn_id} className={`list-item ${b.is_active === false ? 'inactive-item' : ''}`}>
+          <li
+            key={b.brn_id}
+            className={`flex justify-between items-center gap-3 py-3 px-3 border-b border-gray-100 last:border-b-0 ${b.is_active === false ? 'opacity-65' : ''}`}
+          >
             <span>{b.brn_id} - {b.branch_name} ({b.s_cid})</span>
-            {b.is_active === false && <span className="badge-inactive">Inactive</span>}
+            {b.is_active === false && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 text-amber-600 border border-amber-500 text-xs font-semibold">
+                Inactive
+              </span>
+            )}
             <button
-              className="btn btn-secondary btn-sm"
               onClick={() => toggleActive(b.brn_id, b.is_active !== false)}
+              className="btn-icon"
+              title={b.is_active === false ? 'Activate' : 'Deactivate'}
             >
-              {b.is_active === false ? 'Activate' : 'Deactivate'}
+              {b.is_active === false ? '↻' : '✕'}
             </button>
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   )
 }

@@ -7,7 +7,7 @@ export default function EmployeeSetup() {
   const navigate = useNavigate()
   const toast = useToast()
   const [confirmDelete, setConfirmDelete] = useState(null)
-  
+
   const [formData, setFormData] = useState({
     emp_id: '',
     pan: '',
@@ -174,7 +174,6 @@ export default function EmployeeSetup() {
       desig_id: parseInt(formData.desig_id),
       shift_id: parseInt(formData.shift_id)
     }
-    // Don't send emp_id on edit (immutable), and omit if blank on create
     if (editingEmpId) {
       delete payload.emp_id
     } else if (!payload.emp_id) {
@@ -206,8 +205,7 @@ export default function EmployeeSetup() {
       }
       const newEmployee = savedEmployee
       setEmpList(prev => [...prev, newEmployee])
-      
-      // Initialize salary data with all pay heads
+
       const initialSalaryData = payHeads.map(ph => ({
         pay_head_name: ph.head_name,
         pay_head_type: ph.head_type,
@@ -216,20 +214,17 @@ export default function EmployeeSetup() {
         is_percentage: false,
         percentage: ''
       }))
-      
+
       setSalaryData(initialSalaryData)
       setCurrentEmployee(newEmployee)
       setShowSalaryModal(true)
-      // Fetch payroll rules for this employee's sub company
       if (newEmployee.s_cid) {
         fetch(`/api/payroll-rules?s_cid=${newEmployee.s_cid}`)
           .then(r => r.json())
           .then(data => setPayrollRules(Array.isArray(data) ? data.filter(r => r.is_active) : []))
           .catch(() => setPayrollRules([]))
       }
-      
-      
-      clearForm();
+      clearForm()
     }
   }
 
@@ -259,7 +254,7 @@ export default function EmployeeSetup() {
 
   const handleSalarySubmit = async () => {
     const enabledItems = salaryData.filter(item => item.enabled)
-    
+
     if (enabledItems.length === 0) {
       toast.error('Please select at least one pay head')
       return
@@ -276,7 +271,7 @@ export default function EmployeeSetup() {
           percentage: item.is_percentage ? parseFloat(item.percentage) : null,
           effective_from: currentEmployee.payroll_start_date
         }
-        
+
         return fetch('/api/salary-structure', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -312,25 +307,27 @@ export default function EmployeeSetup() {
   }
 
   return (
-    <div className="setup-page">
+    <div>
       <div className="setup-header">
         <h2>Employee Setup</h2>
         <p>Create employees with their personal and bank details</p>
       </div>
 
-      <div className="employee-form-container">
-        <form onSubmit={handleSubmit} className="employee-form">
+      <div className="grid grid-cols-[2fr_1fr] gap-8">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {!editingEmpId && (
             <div className="form-row">
               <div className="form-group">
-                <label>Employee ID <span style={{fontWeight:400,color:'#64748b'}}>(leave blank to auto-generate)</span></label>
+                <label>
+                  Employee ID <span style={{ fontWeight: 400, color: 'var(--color-gray-500)' }}>(leave blank to auto-generate)</span>
+                </label>
                 <input
                   name="emp_id"
                   value={formData.emp_id}
                   onChange={handleChange}
                   maxLength={9}
                   placeholder="Auto-generated"
-                  style={{textTransform:'uppercase'}}
+                  style={{ textTransform: 'uppercase' }}
                 />
               </div>
               <div className="form-group" />
@@ -405,7 +402,7 @@ export default function EmployeeSetup() {
               </select>
             </div>
             <div className="form-group">
-              <label>Annual CTC <span style={{fontWeight:400,color:'#64748b'}}>(optional cap)</span></label>
+              <label>Annual CTC <span style={{ fontWeight: 400, color: 'var(--color-gray-500)' }}>(optional cap)</span></label>
               <input name="annual_ctc" type="number" step="1" min="0" placeholder="e.g. 600000" value={formData.annual_ctc} onChange={handleChange} />
             </div>
           </div>
@@ -443,116 +440,8 @@ export default function EmployeeSetup() {
             </div>
           </div>
 
-          <div className="form-section-header">
-            <h4>Bank Details</h4>
-          </div>
+          <h4 style={{ marginTop: '1.5rem', marginBottom: '1rem', paddingBottom: '0.75rem', borderBottom: '2px solid var(--color-primary-100)', color: 'var(--color-primary-600)', fontSize: '1.125rem', fontWeight: 600 }}>Bank Details</h4>
           <div className="form-row">
-
-      {showSalaryModal && (
-        <div className="modal-overlay">
-          <div className="modal-content salary-modal">
-            <div className="modal-header">
-              <h2>Assign Salary Structure</h2>
-              <p>Employee: {currentEmployee?.emp_id} | PAN: {currentEmployee?.pan}</p>
-            </div>
-            
-            <div className="modal-body">
-              <div className="salary-structure-form">
-                <table className="salary-table">
-                  <thead>
-                    <tr>
-                      <th>Select</th>
-                      <th>Pay Head</th>
-                      <th>Type</th>
-                      <th>Is %?</th>
-                      <th>Amount/Percentage</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {salaryData.map((item, idx) => (
-                      <tr key={idx} className={item.enabled ? 'enabled-row' : ''}>
-                        <td>
-                          <input 
-                            type="checkbox" 
-                            checked={item.enabled}
-                            onChange={(e) => handleSalaryChange(idx, 'enabled', e.target.checked)}
-                          />
-                        </td>
-                        <td>{item.pay_head_name}</td>
-                        <td>
-                          <span className={`type-badge ${item.pay_head_type.toLowerCase()}`}>
-                            {item.pay_head_type}
-                          </span>
-                        </td>
-                        <td>
-                          <input 
-                            type="checkbox" 
-                            checked={item.is_percentage}
-                            disabled={!item.enabled}
-                            onChange={(e) => handleSalaryChange(idx, 'is_percentage', e.target.checked)}
-                          />
-                        </td>
-                        <td>
-                          {item.is_percentage ? (
-                            <input 
-                              type="number" 
-                              step="0.01"
-                              placeholder="%" 
-                              value={item.percentage}
-                              disabled={!item.enabled}
-                              onChange={(e) => handleSalaryChange(idx, 'percentage', e.target.value)}
-                              className="small-input"
-                            />
-                          ) : (
-                            <input 
-                              type="number" 
-                              step="0.01"
-                              placeholder="₹" 
-                              value={item.amount}
-                              disabled={!item.enabled}
-                              onChange={(e) => handleSalaryChange(idx, 'amount', e.target.value)}
-                              className="small-input"
-                            />
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {payrollRules.length > 0 && (
-              <div style={{margin:'16px 0',padding:'12px',background:'#f8fafc',borderRadius:'8px',border:'1px solid #e2e8f0'}}>
-                <div style={{fontWeight:600,marginBottom:'8px',fontSize:'0.9rem'}}>Applicable Payroll Rules (auto-applied at payroll calculation)</div>
-                <table style={{width:'100%',fontSize:'0.85rem',borderCollapse:'collapse'}}>
-                  <thead>
-                    <tr style={{background:'#f1f5f9'}}>
-                      <th style={{padding:'4px 8px',textAlign:'left'}}>Rule</th>
-                      <th style={{padding:'4px 8px',textAlign:'left'}}>Expression</th>
-                      <th style={{padding:'4px 8px',textAlign:'left'}}>Applies To</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {payrollRules.map(r => (
-                      <tr key={r.payroll_rule_id}>
-                        <td style={{padding:'4px 8px'}}>{r.rule_name}</td>
-                        <td style={{padding:'4px 8px',fontFamily:'monospace'}}>{r.expression_text}</td>
-                        <td style={{padding:'4px 8px'}}>{r.targetPayHead?.head_name || '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            <div className="modal-footer">
-              <button onClick={skipSalary} className="btn btn-secondary">Skip for Now</button>
-              <button onClick={handleSalarySubmit} className="btn btn-primary">Save Salary Structure</button>
-            </div>
-          </div>
-        </div>
-      )}
             <div className="form-group">
               <label>Bank Name</label>
               <input name="bank_name" value={formData.bank_name} onChange={handleChange} />
@@ -574,29 +463,27 @@ export default function EmployeeSetup() {
             </div>
           </div>
 
-          <div className="form-section-header">
-            <h4>PF & ESIC</h4>
-          </div>
+          <h4 style={{ marginTop: '1.5rem', marginBottom: '1rem', paddingBottom: '0.75rem', borderBottom: '2px solid var(--color-primary-100)', color: 'var(--color-primary-600)', fontSize: '1.125rem', fontWeight: 600 }}>PF &amp; ESIC</h4>
 
           <div className="form-row">
             <div className="form-group">
               <label>PF Applicable</label>
-              <div className="checkbox-inline">
-                <input type="checkbox" id="pf_applicable" name="pf_applicable" checked={!!formData.pf_applicable} onChange={handleChange} />
-                <label htmlFor="pf_applicable">{formData.pf_applicable ? 'Yes' : 'No'}</label>
-              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1rem', border: '1px solid var(--color-gray-300)', borderRadius: '0.5rem', background: 'white', color: 'var(--color-gray-700)', cursor: 'pointer' }}>
+                <input type="checkbox" id="pf_applicable" name="pf_applicable" checked={!!formData.pf_applicable} onChange={handleChange} style={{ width: '1rem', height: '1rem', accentColor: 'var(--color-primary-600)' }} />
+                <span>{formData.pf_applicable ? 'Yes' : 'No'}</span>
+              </label>
               {formData.pf_applicable && (
-                <input name="uan" value={formData.uan} onChange={handleChange} placeholder="UAN Number" style={{marginTop:'6px'}} />
+                <input name="uan" value={formData.uan} onChange={handleChange} placeholder="UAN Number" style={{ marginTop: '0.375rem' }} />
               )}
             </div>
             <div className="form-group">
               <label>ESIC Applicable</label>
-              <div className="checkbox-inline">
-                <input type="checkbox" id="esic_applicable" name="esic_applicable" checked={!!formData.esic_applicable} onChange={handleChange} />
-                <label htmlFor="esic_applicable">{formData.esic_applicable ? 'Yes' : 'No'}</label>
-              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1rem', border: '1px solid var(--color-gray-300)', borderRadius: '0.5rem', background: 'white', color: 'var(--color-gray-700)', cursor: 'pointer' }}>
+                <input type="checkbox" id="esic_applicable" name="esic_applicable" checked={!!formData.esic_applicable} onChange={handleChange} style={{ width: '1rem', height: '1rem', accentColor: 'var(--color-primary-600)' }} />
+                <span>{formData.esic_applicable ? 'Yes' : 'No'}</span>
+              </label>
               {formData.esic_applicable && (
-                <input name="esic_number" value={formData.esic_number} onChange={handleChange} placeholder="ESIC Number" style={{marginTop:'6px'}} />
+                <input name="esic_number" value={formData.esic_number} onChange={handleChange} placeholder="ESIC Number" style={{ marginTop: '0.375rem' }} />
               )}
             </div>
           </div>
@@ -606,7 +493,7 @@ export default function EmployeeSetup() {
             <input name="emergency_contact" value={formData.emergency_contact} onChange={handleChange} />
           </div>
 
-          <div style={{display:'flex',gap:'8px',marginTop:'8px'}}>
+          <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
             <button type="submit" className="btn btn-primary">
               {editingEmpId ? 'Update Employee' : 'Add Employee'}
             </button>
@@ -616,15 +503,23 @@ export default function EmployeeSetup() {
           </div>
         </form>
 
-        <div className="employee-list-section">
+        <div className="card">
           <h3>Added Employees ({empList.length})</h3>
-          <div className="employee-list">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '500px', overflowY: 'auto' }}>
             {empList.map(emp => (
               <div
                 key={emp.emp_id}
-                className={`employee-item${editingEmpId === emp.emp_id ? ' selected' : ''}`}
-                style={{cursor:'pointer'}}
                 onClick={() => loadEmployee(emp)}
+                style={{
+                  background: editingEmpId === emp.emp_id ? 'var(--color-primary-50)' : 'white',
+                  padding: '1rem',
+                  borderRadius: '0.5rem',
+                  border: editingEmpId === emp.emp_id ? '1px solid var(--color-primary-600)' : '1px solid var(--color-gray-200)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center'
+                }}
               >
                 <div>
                   <div><strong>ID:</strong> {emp.emp_id}</div>
@@ -638,7 +533,7 @@ export default function EmployeeSetup() {
         </div>
       </div>
 
-      <div className="wizard-actions">
+      <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '1.5rem', marginTop: '2rem', borderTop: '1px solid var(--color-gray-200)' }}>
         <button onClick={handleBack} className="btn btn-secondary">← Back</button>
         <button onClick={handleFinish} className="btn btn-primary">Finish Setup →</button>
       </div>
@@ -652,6 +547,108 @@ export default function EmployeeSetup() {
         variant="danger"
         confirmText="Delete"
       />
+
+      {showSalaryModal && (
+        <div className="modal-overlay">
+          <div className="modal-content large">
+            <div className="modal-header">
+              <h2>Assign Salary Structure</h2>
+              <p>Employee: {currentEmployee?.emp_id} | PAN: {currentEmployee?.pan}</p>
+            </div>
+
+            <div className="modal-body">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Select</th>
+                    <th>Pay Head</th>
+                    <th>Type</th>
+                    <th>Is %?</th>
+                    <th>Amount/Percentage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {salaryData.map((item, idx) => (
+                    <tr key={idx} style={item.enabled ? { background: 'var(--color-primary-50)' } : undefined}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={item.enabled}
+                          onChange={(e) => handleSalaryChange(idx, 'enabled', e.target.checked)}
+                        />
+                      </td>
+                      <td>{item.pay_head_name}</td>
+                      <td>
+                        <span className={item.pay_head_type.toLowerCase() === 'earning' ? 'badge badge-success' : 'badge badge-danger'}>
+                          {item.pay_head_type}
+                        </span>
+                      </td>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={item.is_percentage}
+                          disabled={!item.enabled}
+                          onChange={(e) => handleSalaryChange(idx, 'is_percentage', e.target.checked)}
+                        />
+                      </td>
+                      <td>
+                        {item.is_percentage ? (
+                          <input
+                            type="number"
+                            step="0.01"
+                            placeholder="%"
+                            value={item.percentage}
+                            disabled={!item.enabled}
+                            onChange={(e) => handleSalaryChange(idx, 'percentage', e.target.value)}
+                          />
+                        ) : (
+                          <input
+                            type="number"
+                            step="0.01"
+                            placeholder="₹"
+                            value={item.amount}
+                            disabled={!item.enabled}
+                            onChange={(e) => handleSalaryChange(idx, 'amount', e.target.value)}
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {payrollRules.length > 0 && (
+              <div className="mx-6 mb-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                <div className="font-semibold mb-2 text-[0.9rem]">Applicable Payroll Rules (auto-applied at payroll calculation)</div>
+                <table className="w-full text-[0.85rem] border-collapse">
+                  <thead>
+                    <tr className="bg-gray-100">
+                      <th className="px-2 py-1 text-left">Rule</th>
+                      <th className="px-2 py-1 text-left">Expression</th>
+                      <th className="px-2 py-1 text-left">Applies To</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {payrollRules.map(r => (
+                      <tr key={r.payroll_rule_id}>
+                        <td className="px-2 py-1 border-t border-gray-200">{r.rule_name}</td>
+                        <td className="px-2 py-1 border-t border-gray-200 font-mono">{r.expression_text}</td>
+                        <td className="px-2 py-1 border-t border-gray-200">{r.targetPayHead?.head_name || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="modal-footer">
+              <button onClick={skipSalary} className="btn btn-secondary">Skip for Now</button>
+              <button onClick={handleSalarySubmit} className="btn btn-primary">Save Salary Structure</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -118,9 +118,9 @@ export default function SubCompanies() {
         <h1>Sub Companies</h1>
       </div>
 
-      <div className="card" style={{ marginBottom: '24px' }}>
-        <h3>{editing ? 'Edit Sub Company' : 'Add Sub Company'}</h3>
-        <form onSubmit={submit}>
+      <section className="card" style={{ marginBottom: '1.5rem' }}>
+        <h3 style={{ marginBottom: 0 }}>{editing ? 'Edit Sub Company' : 'Add Sub Company'}</h3>
+        <form onSubmit={submit} style={{ marginTop: '1.25rem' }}>
           <div className="form-row">
             <div className="form-group">
               <label>Sub Company ID *</label>
@@ -154,7 +154,9 @@ export default function SubCompanies() {
 
           <div className="form-row">
             <div className="form-group">
-              <label>Employee ID Prefix <span style={{ fontWeight: 400, color: '#64748b' }}>(max 4 chars)</span></label>
+              <label>
+                Employee ID Prefix <span className="font-normal text-gray-500">(max 4 chars)</span>
+              </label>
               <input
                 placeholder="e.g. EMP"
                 value={empPrefix}
@@ -164,7 +166,9 @@ export default function SubCompanies() {
               />
             </div>
             <div className="form-group">
-              <label>Employee ID Suffix <span style={{ fontWeight: 400, color: '#64748b' }}>(max 4 chars)</span></label>
+              <label>
+                Employee ID Suffix <span className="font-normal text-gray-500">(max 4 chars)</span>
+              </label>
               <input
                 placeholder="e.g. A"
                 value={empSuffix}
@@ -174,7 +178,9 @@ export default function SubCompanies() {
               />
             </div>
             <div className="form-group">
-              <label>Company Prefix <span style={{ fontWeight: 400, color: '#64748b' }}>(max 4 chars)</span></label>
+              <label>
+                Company Prefix <span className="font-normal text-gray-500">(max 4 chars)</span>
+              </label>
               <input
                 placeholder="e.g. CO"
                 value={comPrefix}
@@ -183,7 +189,9 @@ export default function SubCompanies() {
               />
             </div>
             <div className="form-group">
-              <label>Company Suffix <span style={{ fontWeight: 400, color: '#64748b' }}>(max 4 chars)</span></label>
+              <label>
+                Company Suffix <span className="font-normal text-gray-500">(max 4 chars)</span>
+              </label>
               <input
                 placeholder="e.g. X"
                 value={comSuffix}
@@ -203,7 +211,7 @@ export default function SubCompanies() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+          <div className="flex gap-2 mt-2">
             <button type="submit" className="btn btn-primary">
               {editing ? 'Update Sub Company' : 'Add Sub Company'}
             </button>
@@ -212,53 +220,57 @@ export default function SubCompanies() {
             )}
           </div>
         </form>
-      </div>
+      </section>
 
-      <div className="card">
-        <h3>Sub Companies List</h3>
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Name</th>
-              <th>Group</th>
-              <th>Emp Prefix</th>
-              <th>Emp Suffix</th>
-              <th>Com Prefix</th>
-              <th>ID Start</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.length === 0 ? (
-              <tr><td colSpan={8} style={{ textAlign: 'center', color: '#94a3b8' }}>No sub companies found</td></tr>
-            ) : list.map(s => {
-              const group = groups.find(g => g.g_cid === s.g_cid)
-              return (
-                <tr key={s.s_cmp_id}>
-                  <td>{s.s_cmp_id}</td>
-                  <td>{s.s_company_name}</td>
-                  <td>{group?.g_company_name || s.g_cid}</td>
-                  <td>{s.emp_prefix || '—'}</td>
-                  <td>{s.emp_suffix || '—'}</td>
-                  <td>{s.com_prefix || '—'}</td>
-                  <td>{s.emp_id_start != null ? s.emp_id_start : '—'}</td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '4px' }}>
-                      <button className="btn-icon" onClick={() => startEdit(s)} title="Edit">
-                        <Edit size={16} />
-                      </button>
-                      <button className="btn-icon btn-icon-danger" onClick={() => setConfirmDelete(s.s_cmp_id)} title="Delete">
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </td>
+      <section className="card">
+        <h3 style={{ marginBottom: 0 }}>Sub Companies List</h3>
+        <div className="table-wrapper" style={{ marginTop: '1.25rem' }}>
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Group</th>
+                <th>Emp Prefix</th>
+                <th>Emp Suffix</th>
+                <th>Com Prefix</th>
+                <th>ID Start</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.length === 0 ? (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--color-gray-400)', padding: '3rem' }}>No sub companies found</td>
                 </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+              ) : list.map(s => {
+                const group = groups.find(g => g.g_cid === s.g_cid)
+                return (
+                  <tr key={s.s_cmp_id}>
+                    <td>{s.s_cmp_id}</td>
+                    <td>{s.s_company_name}</td>
+                    <td>{group?.g_company_name || s.g_cid}</td>
+                    <td>{s.emp_prefix || '—'}</td>
+                    <td>{s.emp_suffix || '—'}</td>
+                    <td>{s.com_prefix || '—'}</td>
+                    <td>{s.emp_id_start != null ? s.emp_id_start : '—'}</td>
+                    <td>
+                      <div className="table-actions">
+                        <button className="btn-icon" onClick={() => startEdit(s)} title="Edit">
+                          <Edit size={16} />
+                        </button>
+                        <button className="btn-icon btn-icon-danger" onClick={() => setConfirmDelete(s.s_cmp_id)} title="Delete">
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <ConfirmDialog
         isOpen={!!confirmDelete}

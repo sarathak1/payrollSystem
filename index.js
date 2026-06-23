@@ -2381,8 +2381,8 @@ app.get('/api/payroll-methods/:id', async (req, res) => {
 // POST /api/payroll-methods — auto-generate method_code like M001, M002
 app.post('/api/payroll-methods', async (req, res) => {
   try {
-    const { method_name, method_type = 'Fixed', wef, s_cid = null, is_active = true } = req.body;
-    if (!method_name || !wef) return res.status(400).json({ error: 'method_name and wef are required' });
+    const { method_name, method_type = 'Fixed', wef_date, s_cid = null, is_active = true } = req.body;
+    if (!method_name || !wef_date) return res.status(400).json({ error: 'method_name and wef are required' });
 
     // Uniqueness check by name
     const existing = await prisma.payrollMethod.findFirst({ where: { method_name } });
@@ -2396,7 +2396,7 @@ app.post('/api/payroll-methods', async (req, res) => {
         method_code,
         method_name,
         method_type,
-        wef: new Date(wef),
+        wef: new Date(wef_date),
         s_cid: s_cid || null,
         is_active: parseBooleanFlag(is_active, true),
         is_locked: false

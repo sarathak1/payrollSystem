@@ -5,7 +5,7 @@ import { useToast } from '../components/Toast'
 export default function CompanySetup() {
   const navigate = useNavigate()
   const toast = useToast()
-  
+
   // Group Company State
   const [gcidInput, setGcidInput] = useState('')
   const [gcidDirty, setGcidDirty] = useState(false)
@@ -19,7 +19,7 @@ export default function CompanySetup() {
   const [sname, setSname] = useState('')
   const [country, setCountry] = useState('')
   const [address, setAddress] = useState('')
-  const [state, setState] = useState('')
+  const [stateVal, setStateVal] = useState('')
   const [pan, setPan] = useState('')
   const [tan, setTan] = useState('')
   const [subList, setSubList] = useState([])
@@ -94,13 +94,13 @@ export default function CompanySetup() {
     const res = await fetch('/api/sub-companies', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ 
-        s_cmp_id: scidInput.trim() || undefined, 
-        g_cid: selectedGcid, 
+      body: JSON.stringify({
+        s_cmp_id: scidInput.trim() || undefined,
+        g_cid: selectedGcid,
         s_company_name: sname,
         country,
         address,
-        state,
+        state: stateVal,
         pan,
         tan
       })
@@ -114,7 +114,7 @@ export default function CompanySetup() {
       setSname('')
       setCountry('')
       setAddress('')
-      setState('')
+      setStateVal('')
       setPan('')
       setTan('')
     }
@@ -136,7 +136,6 @@ export default function CompanySetup() {
       setBranchScid('')
     }
   }
-
 
   const toggleGroupActive = async (gcid, isActive) => {
     const res = await fetch(`/api/group-companies/${gcid}/toggle-active`, { method: 'PUT' })
@@ -188,96 +187,149 @@ export default function CompanySetup() {
     : branchList
 
   return (
-    <div className="setup-page">
+    <div>
       <div className="setup-header">
         <h2>Company Setup</h2>
         <p>Set up your group companies, sub companies, and branches</p>
       </div>
 
-      <div className="setup-grid">
+      <div className="form-row" style={{ marginBottom: '2rem' }}>
         {/* Group Companies */}
-        <div className="setup-section">
+        <div className="card">
           <h3>Group Companies</h3>
-          <form onSubmit={addGroupCompany} className="setup-form">
-            <input placeholder="Group CID (e.g. GC-0001)" value={gcidInput} onChange={e => { setGcidInput(e.target.value.toUpperCase()); setGcidDirty(true) }} required />
-            <input placeholder="Company Name" value={gname} onChange={e => setGname(e.target.value)} required />
+          <form onSubmit={addGroupCompany}>
+            <div className="form-group">
+              <input
+                placeholder="Group CID (e.g. GC-0001)"
+                value={gcidInput}
+                onChange={e => { setGcidInput(e.target.value.toUpperCase()); setGcidDirty(true) }}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <input
+                placeholder="Company Name"
+                value={gname}
+                onChange={e => setGname(e.target.value)}
+                required
+              />
+            </div>
             <button type="submit" className="btn btn-primary">Add Group Company</button>
           </form>
-          <div className="list-container">
+          <div className="max-h-[300px] overflow-y-auto bg-white rounded-lg border border-gray-200 p-2">
             {filteredGroups.map(g => (
-              <div key={g.g_cid} className={`list-item ${g.is_active === false ? 'inactive-item' : ''}`}>
+              <div
+                key={g.g_cid}
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', padding: '0.75rem', borderBottom: '1px solid var(--color-gray-100)', opacity: g.is_active === false ? 0.65 : 1 }}
+              >
                 <span><strong>{g.g_cid}</strong> - {g.g_company_name}</span>
-                {g.is_active === false && <span className="badge-inactive">Inactive</span>}
-                <button className="btn btn-secondary btn-sm" onClick={() => toggleGroupActive(g.g_cid, g.is_active !== false)}>{g.is_active === false ? 'Activate' : 'Deactivate'}</button>
+                {g.is_active === false && (
+                  <span className="badge badge-warning">Inactive</span>
+                )}
+                <button className="btn btn-secondary btn-sm" onClick={() => toggleGroupActive(g.g_cid, g.is_active !== false)}>
+                  {g.is_active === false ? 'Activate' : 'Deactivate'}
+                </button>
               </div>
             ))}
           </div>
         </div>
 
         {/* Sub Companies */}
-        <div className="setup-section">
+        <div className="card">
           <h3>Sub Companies</h3>
-          <form onSubmit={addSubCompany} className="setup-form">
-            <input placeholder="Sub CID (e.g. SC-0001)" value={scidInput} onChange={e => { setScidInput(e.target.value.toUpperCase()); setScidDirty(true) }} required />
-            <select value={selectedGcid} onChange={e => setSelectedGcid(e.target.value)} required>
-              <option value="">Select Group Company</option>
-              {groupList.filter(g => g.is_active !== false).map(g => (
-                <option key={g.g_cid} value={g.g_cid}>{g.g_cid} - {g.g_company_name}</option>
-              ))}
-            </select>
-            <input placeholder="Sub Company Name" value={sname} onChange={e => setSname(e.target.value)} required />
-            <input placeholder="Country" value={country} onChange={e => setCountry(e.target.value)} required />
-            <input placeholder="Address" value={address} onChange={e => setAddress(e.target.value)} required />
-            <input placeholder="State" value={state} onChange={e => setState(e.target.value)} required />
-            <input placeholder="PAN" value={pan} onChange={e => setPan(e.target.value)} required />
-            <input placeholder="TAN" value={tan} onChange={e => setTan(e.target.value)} required />
+          <form onSubmit={addSubCompany}>
+            <div className="form-group">
+              <input
+                placeholder="Sub CID (e.g. SC-0001)"
+                value={scidInput}
+                onChange={e => { setScidInput(e.target.value.toUpperCase()); setScidDirty(true) }}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <select
+                value={selectedGcid}
+                onChange={e => setSelectedGcid(e.target.value)}
+                required
+              >
+                <option value="">Select Group Company</option>
+                {groupList.filter(g => g.is_active !== false).map(g => (
+                  <option key={g.g_cid} value={g.g_cid}>{g.g_cid} - {g.g_company_name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group"><input placeholder="Sub Company Name" value={sname} onChange={e => setSname(e.target.value)} required /></div>
+            <div className="form-group"><input placeholder="Country" value={country} onChange={e => setCountry(e.target.value)} required /></div>
+            <div className="form-group"><input placeholder="Address" value={address} onChange={e => setAddress(e.target.value)} required /></div>
+            <div className="form-group"><input placeholder="State" value={stateVal} onChange={e => setStateVal(e.target.value)} required /></div>
+            <div className="form-group"><input placeholder="PAN" value={pan} onChange={e => setPan(e.target.value)} required /></div>
+            <div className="form-group"><input placeholder="TAN" value={tan} onChange={e => setTan(e.target.value)} required /></div>
             <button type="submit" className="btn btn-primary">Add Sub Company</button>
           </form>
-          <div className="list-container">
+          <div className="max-h-[300px] overflow-y-auto bg-white rounded-lg border border-gray-200 p-2">
             {filteredSubs.map(s => (
-              <div key={s.s_cmp_id} className={`list-item ${s.is_active === false ? 'inactive-item' : ''}`}>
+              <div
+                key={s.s_cmp_id}
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', padding: '0.75rem', borderBottom: '1px solid var(--color-gray-100)', opacity: s.is_active === false ? 0.65 : 1 }}
+              >
                 <span><strong>{s.s_cmp_id}</strong> - {s.s_company_name}</span>
-                {s.is_active === false && <span className="badge-inactive">Inactive</span>}
-                <button className="btn btn-secondary btn-sm" onClick={() => toggleSubActive(s.s_cmp_id, s.is_active !== false)}>{s.is_active === false ? 'Activate' : 'Deactivate'}</button>
+                {s.is_active === false && (
+                  <span className="badge badge-warning">Inactive</span>
+                )}
+                <button className="btn btn-secondary btn-sm" onClick={() => toggleSubActive(s.s_cmp_id, s.is_active !== false)}>
+                  {s.is_active === false ? 'Activate' : 'Deactivate'}
+                </button>
               </div>
             ))}
           </div>
         </div>
 
         {/* Branches */}
-        <div className="setup-section">
+        <div className="card">
           <h3>Branches</h3>
-          <form onSubmit={addBranch} className="setup-form">
-            <input
-              placeholder="Branch ID (e.g. BR-0001)"
-              value={brnIdInput}
-              onChange={e => { setBrnIdInput(e.target.value.toUpperCase()); setBrnIdDirty(true) }}
-            />
-            <input placeholder="Branch Name" value={branchName} onChange={e => setBranchName(e.target.value)} required />
-            <select value={branchScid} onChange={e => setBranchScid(e.target.value)} required>
-              <option value="">Select Sub Company</option>
-              {subList.filter(s => s.is_active !== false).map(s => (
-                <option key={s.s_cmp_id} value={s.s_cmp_id}>{s.s_cmp_id} - {s.s_company_name}</option>
-              ))}
-            </select>
+          <form onSubmit={addBranch}>
+            <div className="form-group">
+              <input
+                placeholder="Branch ID (e.g. BR-0001)"
+                value={brnIdInput}
+                onChange={e => { setBrnIdInput(e.target.value.toUpperCase()); setBrnIdDirty(true) }}
+              />
+            </div>
+            <div className="form-group">
+              <input placeholder="Branch Name" value={branchName} onChange={e => setBranchName(e.target.value)} required />
+            </div>
+            <div className="form-group">
+              <select value={branchScid} onChange={e => setBranchScid(e.target.value)} required>
+                <option value="">Select Sub Company</option>
+                {subList.filter(s => s.is_active !== false).map(s => (
+                  <option key={s.s_cmp_id} value={s.s_cmp_id}>{s.s_cmp_id} - {s.s_company_name}</option>
+                ))}
+              </select>
+            </div>
             <button type="submit" className="btn btn-primary">Add Branch</button>
           </form>
-          <div className="list-container">
+          <div className="max-h-[300px] overflow-y-auto bg-white rounded-lg border border-gray-200 p-2">
             {filteredBranches.map(b => (
-              <div key={b.brn_id} className={`list-item ${b.is_active === false ? 'inactive-item' : ''}`}>
+              <div
+                key={b.brn_id}
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', padding: '0.75rem', borderBottom: '1px solid var(--color-gray-100)', opacity: b.is_active === false ? 0.65 : 1 }}
+              >
                 <span>{b.brn_id} - {b.branch_name}</span>
-                {b.is_active === false && <span className="badge-inactive">Inactive</span>}
-                <button className="btn btn-secondary btn-sm" onClick={() => toggleBranchActive(b.brn_id, b.is_active !== false)}>{b.is_active === false ? 'Activate' : 'Deactivate'}</button>
+                {b.is_active === false && (
+                  <span className="badge badge-warning">Inactive</span>
+                )}
+                <button className="btn btn-secondary btn-sm" onClick={() => toggleBranchActive(b.brn_id, b.is_active !== false)}>
+                  {b.is_active === false ? 'Activate' : 'Deactivate'}
+                </button>
               </div>
             ))}
           </div>
         </div>
       </div>
 
-      <div className="wizard-actions">
+      <div className="flex justify-between pt-6" style={{ borderTop: '1px solid var(--color-gray-200)' }}>
         <button onClick={handleNext} className="btn btn-primary">Next: Masters Setup →</button>
       </div>
-
     </div>
   )
 }

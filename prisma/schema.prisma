@@ -123,7 +123,6 @@ model PayrollMethod {
   method_id       Int      @id @default(autoincrement())
   method_code     String   @unique @db.VarChar(9)
   method_name     String   @db.VarChar(80)
-  method_type     String   @db.VarChar(20) // Fixed, Percentage, Formula, Slab, Prorata
   wef             DateTime @db.Date // With Effect From
   is_active       Boolean  @default(true)
   is_locked       Boolean  @default(false) // WEF methods are immutable

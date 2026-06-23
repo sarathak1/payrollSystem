@@ -15,6 +15,7 @@ import PayHeadConfig from './pages/PayHeadConfig'
 import EmployeePayroll from './pages/EmployeePayroll'
 import Layout from './components/Layout'
 import { ToastProvider } from './components/Toast'
+import './tailwind.css'
 import './styles.css'
 
 // Protected Route Component
