@@ -148,59 +148,51 @@ export default function EmployeePayroll() {
 
   const activeMethods = payrollMethods.filter(m => m.is_active !== false)
 
-  // Shared styles
-  const inputClass = 'w-full px-4 py-3 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white transition-colors duration-150 focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]'
-  const selectClass = `${inputClass} select-arrow appearance-none cursor-pointer`
-  const labelClass = 'block mb-2 text-sm font-medium text-gray-700'
-  const formGroupClass = 'mb-5'
-  const btnBase = 'inline-flex items-center justify-center gap-2 rounded-lg text-[0.9375rem] font-medium border cursor-pointer transition-colors duration-150 whitespace-nowrap'
-  const btnPrimary = `${btnBase} px-5 py-3 bg-blue-600 text-white border-blue-600 hover:bg-blue-700 hover:border-blue-700`
-  const btnSecondary = `${btnBase} px-5 py-3 bg-white text-gray-700 border-gray-300 hover:bg-gray-50 hover:border-gray-400`
-  const btnSm = 'px-3 py-2 text-sm'
-
   if (loading) {
     return (
-      <div className="max-w-[1400px] mx-auto">
-        <div className="flex justify-between items-center mb-8 gap-4 flex-wrap">
-          <h1 className="text-gray-900 mb-0">Employee Payroll</h1>
+      <div className="page-container">
+        <div className="page-header">
+          <h1>Employee Payroll</h1>
         </div>
-        <div className="text-center py-12 text-gray-500">Loading...</div>
+        <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
+          <p>Loading...</p>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="max-w-[1400px] mx-auto">
-      <div className="flex justify-between items-center mb-8 gap-4 flex-wrap">
+    <div className="page-container">
+      <div className="page-header">
         <div>
-          <h1 className="text-gray-900 mb-0">Employee Payroll</h1>
-          <p className="text-gray-600 text-[0.9375rem]">View and manage payroll method assignments for employees</p>
+          <h1>Employee Payroll</h1>
+          <p>View and manage payroll method assignments for employees</p>
         </div>
       </div>
 
       <div className="grid grid-cols-[400px_1fr] gap-6 items-start">
         {/* Employee List */}
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <div className="p-4 border-b border-gray-200 bg-gray-50">
-            <h3 className="mb-3 text-base text-gray-700">Select Employee</h3>
-            <div className="relative">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div style={{ padding: '1rem', borderBottom: '1px solid var(--color-gray-200)', background: 'var(--color-gray-50)' }}>
+            <h3 style={{ marginBottom: '0.75rem', fontSize: '1rem', color: 'var(--color-gray-700)' }}>Select Employee</h3>
+            <div style={{ position: 'relative' }}>
+              <Search size={16} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-gray-400)' }} />
               <input
                 type="text"
                 placeholder="Search by ID or name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm"
+                style={{ paddingLeft: '2.25rem', fontSize: '0.875rem' }}
               />
             </div>
           </div>
 
           {/* Filters */}
-          <div className="p-3 border-b border-gray-200">
+          <div style={{ padding: '0.75rem', borderBottom: '1px solid var(--color-gray-200)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             <select
               value={filterGroup}
               onChange={(e) => { setFilterGroup(e.target.value); setFilterSubCompany('') }}
-              className={`${selectClass} text-sm mb-2 py-2`}
+              style={{ fontSize: '0.875rem', padding: '0.5rem 0.75rem' }}
             >
               <option value="">All Group Companies</option>
               {groups.filter(g => g.is_active !== false).map(g => (
@@ -210,7 +202,7 @@ export default function EmployeePayroll() {
             <select
               value={filterSubCompany}
               onChange={(e) => setFilterSubCompany(e.target.value)}
-              className={`${selectClass} text-sm py-2`}
+              style={{ fontSize: '0.875rem', padding: '0.5rem 0.75rem' }}
             >
               <option value="">All Sub Companies</option>
               {subCompanies
@@ -399,9 +391,9 @@ export default function EmployeePayroll() {
                 )}
               </div>
 
-              <div className={formGroupClass}>
-                <label className={labelClass}>Select New Method *</label>
-                <select value={newMethodId} onChange={(e) => setNewMethodId(e.target.value)} required className={selectClass}>
+              <div className="form-group">
+                <label>Select New Method *</label>
+                <select value={newMethodId} onChange={(e) => setNewMethodId(e.target.value)} required>
                   <option value="">Select a method...</option>
                   {activeMethods.map(method => (
                     <option key={method.method_id} value={method.method_id}>
@@ -411,25 +403,24 @@ export default function EmployeePayroll() {
                 </select>
               </div>
 
-              <div className={formGroupClass}>
-                <label className={labelClass}>Effective From *</label>
+              <div className="form-group">
+                <label>Effective From *</label>
                 <input
                   type="date"
                   value={effectiveFrom}
                   onChange={(e) => setEffectiveFrom(e.target.value)}
                   min={new Date().toISOString().split('T')[0]}
                   required
-                  className={inputClass}
                 />
-                <span className="block mt-1 text-xs text-gray-500">
+                <span style={{ display: 'block', marginTop: '0.25rem', fontSize: '0.75rem', color: 'var(--color-gray-500)' }}>
                   The current method's effective_to will be set to the day before this date.
                 </span>
               </div>
             </div>
 
-            <div className="p-6 border-t border-gray-200 flex justify-end gap-3">
-              <button onClick={() => setShowChangeMethodModal(false)} className={btnSecondary}>Cancel</button>
-              <button onClick={handleChangeMethod} className={btnPrimary}>
+            <div className="modal-footer">
+              <button onClick={() => setShowChangeMethodModal(false)} className="btn btn-secondary">Cancel</button>
+              <button onClick={handleChangeMethod} className="btn btn-primary">
                 {showMidMonthWarning ? 'Change Anyway' : 'Change Method'}
               </button>
             </div>

@@ -62,75 +62,37 @@ export default function ShiftTimings() {
     }
   }
 
-  const inputClass = 'w-full px-4 py-3 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white transition-colors duration-150 focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]'
-  const btnPrimary = 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-[0.9375rem] font-medium border border-blue-600 bg-blue-600 text-white cursor-pointer transition-colors duration-150 hover:bg-blue-700 hover:border-blue-700'
-
   return (
-    <section className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-      <h3 className="text-gray-900 mb-0">Shift Timings</h3>
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <input
-          placeholder="Shift ID"
-          value={shiftIdInput}
-          onChange={e => { setShiftIdInput(e.target.value); setShiftIdDirty(true) }}
-          required
-          className={inputClass}
-        />
-        <input
-          placeholder="Shift Name"
-          value={shiftName}
-          onChange={e => setShiftName(e.target.value)}
-          required
-          className={inputClass}
-        />
-        <input
-          type="time"
-          placeholder="Start Time"
-          value={startTime}
-          onChange={e => setStartTime(e.target.value)}
-          required
-          className={inputClass}
-        />
-        <input
-          type="time"
-          placeholder="End Time"
-          value={endTime}
-          onChange={e => setEndTime(e.target.value)}
-          required
-          className={inputClass}
-        />
-        <input
-          type="number"
-          step="0.5"
-          placeholder="Min Hrs Half Day"
-          value={minHrsHalfDay}
-          onChange={e => setMinHrsHalfDay(e.target.value)}
-          required
-          className={inputClass}
-        />
-        <input
-          type="number"
-          step="0.5"
-          placeholder="Min Hrs Full Day"
-          value={minHrsFullDay}
-          onChange={e => setMinHrsFullDay(e.target.value)}
-          required
-          className={inputClass}
-        />
-        <input
-          type="number"
-          step="1"
-          min="0"
-          placeholder="Late Allowed Minutes"
-          value={lateAllowedMinutes}
-          onChange={e => setLateAllowedMinutes(e.target.value)}
-          className={inputClass}
-        />
-        <button type="submit" className={btnPrimary}>Add</button>
+    <section className="card">
+      <h3 style={{ marginBottom: 0 }}>Shift Timings</h3>
+      <form onSubmit={submit}>
+        <div className="form-group">
+          <input placeholder="Shift ID" value={shiftIdInput}
+            onChange={e => { setShiftIdInput(e.target.value); setShiftIdDirty(true) }} required />
+        </div>
+        <div className="form-group">
+          <input placeholder="Shift Name" value={shiftName} onChange={e => setShiftName(e.target.value)} required />
+        </div>
+        <div className="form-group">
+          <input type="time" placeholder="Start Time" value={startTime} onChange={e => setStartTime(e.target.value)} required />
+        </div>
+        <div className="form-group">
+          <input type="time" placeholder="End Time" value={endTime} onChange={e => setEndTime(e.target.value)} required />
+        </div>
+        <div className="form-group">
+          <input type="number" step="0.5" placeholder="Min Hrs Half Day" value={minHrsHalfDay} onChange={e => setMinHrsHalfDay(e.target.value)} required />
+        </div>
+        <div className="form-group">
+          <input type="number" step="0.5" placeholder="Min Hrs Full Day" value={minHrsFullDay} onChange={e => setMinHrsFullDay(e.target.value)} required />
+        </div>
+        <div className="form-group">
+          <input type="number" step="1" min="0" placeholder="Late Allowed Minutes" value={lateAllowedMinutes} onChange={e => setLateAllowedMinutes(e.target.value)} />
+        </div>
+        <button type="submit" className="btn btn-primary">Add</button>
       </form>
-      <ul className="mt-4">
+      <ul style={{ marginTop: '1rem' }}>
         {list.map((s) => (
-          <li key={s.shift_id} className="py-3 px-3 border-b border-gray-100 last:border-b-0">
+          <li key={s.shift_id} style={{ padding: '0.75rem', borderBottom: '1px solid var(--color-gray-100)' }}>
             {s.shift_id} - {s.shift_name} ({s.start_time} - {s.end_time}) Late: {s.late_allowed_minutes || 0}min
           </li>
         ))}

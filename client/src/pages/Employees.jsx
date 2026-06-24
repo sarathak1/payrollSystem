@@ -382,39 +382,39 @@ export default function Employees() {
                 <div className="form-row">
                   <div className="form-group">
                     <label>Branch</label>
-                    <select name="brn_id" value={editFormData.brn_id} onChange={handleEditChange} className={formSelectClass}>
+                    <select name="brn_id" value={editFormData.brn_id} onChange={handleEditChange}>
                       <option value="">Select Branch</option>
                       {branches.filter(b => b.is_active !== false).map(b => (
                         <option key={b.brn_id} value={b.brn_id}>{b.branch_name}</option>
                       ))}
                     </select>
                   </div>
-                  <div className={formGroupClass}>
-                    <label className={formLabelClass}>Date of Joining</label>
-                    <input name="doj" type="date" value={editFormData.doj} onChange={handleEditChange} className={formInputClass} />
+                  <div className="form-group">
+                    <label>Date of Joining</label>
+                    <input name="doj" type="date" value={editFormData.doj} onChange={handleEditChange} />
                   </div>
                 </div>
-                <div className={formRowClass}>
-                  <div className={formGroupClass}>
-                    <label className={formLabelClass}>Payroll Start Date</label>
-                    <input name="payroll_start_date" type="date" value={editFormData.payroll_start_date} onChange={handleEditChange} className={formInputClass} />
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Payroll Start Date</label>
+                    <input name="payroll_start_date" type="date" value={editFormData.payroll_start_date} onChange={handleEditChange} />
                   </div>
-                  <div className={formGroupClass}>
-                    <label className={formLabelClass}>Calculation Method</label>
-                    <select name="calculation_method" value={editFormData.calculation_method} onChange={handleEditChange} className={formSelectClass}>
+                  <div className="form-group">
+                    <label>Calculation Method</label>
+                    <select name="calculation_method" value={editFormData.calculation_method} onChange={handleEditChange}>
                       <option value="Daily">Daily</option>
                       <option value="Monthly">Monthly</option>
                     </select>
                   </div>
                 </div>
-                <div className={formRowClass}>
-                  <div className={formGroupClass}>
-                    <label className={formLabelClass}>Method Effective From <span className="font-normal text-gray-500">(required if changing method)</span></label>
-                    <input name="method_effective_from" type="date" value={editFormData.method_effective_from || ''} onChange={handleEditChange} className={formInputClass} />
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Method Effective From <span style={{ fontWeight: 400, color: 'var(--color-gray-500)' }}>(required if changing method)</span></label>
+                    <input name="method_effective_from" type="date" value={editFormData.method_effective_from || ''} onChange={handleEditChange} />
                   </div>
-                  <div className={formGroupClass}>
-                    <label className={formLabelClass}>Annual CTC <span className="font-normal text-gray-500">(optional cap)</span></label>
-                    <input name="annual_ctc" type="number" step="1" min="0" placeholder="e.g. 600000" value={editFormData.annual_ctc || ''} onChange={handleEditChange} className={formInputClass} />
+                  <div className="form-group">
+                    <label>Annual CTC <span style={{ fontWeight: 400, color: 'var(--color-gray-500)' }}>(optional cap)</span></label>
+                    <input name="annual_ctc" type="number" step="1" min="0" placeholder="e.g. 600000" value={editFormData.annual_ctc || ''} onChange={handleEditChange} />
                   </div>
                 </div>
                 <div className="form-row">

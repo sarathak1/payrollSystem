@@ -173,39 +173,16 @@ export default function Payroll() {
     }).format(amount)
   }
 
-  // Shared select style
-  const filterSelectClass =
-    'w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-900 text-[0.9375rem] appearance-none cursor-pointer focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]'
-  const filterSelectStyle = {
-    backgroundImage:
-      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236B7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E\")",
-    backgroundRepeat: 'no-repeat',
-    backgroundPosition: 'right 0.75rem center',
-    paddingRight: '2rem'
-  }
-  const formInputClass =
-    'w-full px-4 py-3 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white transition-colors duration-150 focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]'
-  const formLabelClass = 'block mb-2 text-sm font-medium text-gray-700'
-
-  const btnBase =
-    'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-[0.9375rem] font-medium border cursor-pointer transition-colors duration-150 whitespace-nowrap'
-  const btnPrimary = `${btnBase} bg-blue-600 text-white border-blue-600 hover:bg-blue-700 hover:border-blue-700`
-  const btnSecondary = `${btnBase} bg-white text-gray-700 border-gray-300 hover:bg-gray-50 hover:border-gray-400`
-  const btnDanger = `${btnBase} bg-red-600 text-white border-red-600 hover:bg-red-700 hover:border-red-700`
-  const btnSm = 'px-3 py-2 text-sm'
-
   return (
-    <div className="max-w-[1400px] mx-auto">
-      <div className="flex justify-between items-center mb-8 gap-4 flex-wrap">
-        <h1 className="text-gray-900 mb-0">Payroll Management</h1>
+    <div className="page-container">
+      <div className="page-header">
+        <h1>Payroll Management</h1>
       </div>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3 mb-6">
+      <div className="filters-row">
         <select
           value={filterGroup}
           onChange={(e) => { setFilterGroup(e.target.value); setFilterSubCompany(''); setFilterBranch('') }}
-          className={filterSelectClass}
-          style={filterSelectStyle}
         >
           <option value="">All Group Companies</option>
           {groups.map(g => (
@@ -215,8 +192,6 @@ export default function Payroll() {
         <select
           value={filterSubCompany}
           onChange={(e) => { setFilterSubCompany(e.target.value); setFilterBranch('') }}
-          className={filterSelectClass}
-          style={filterSelectStyle}
         >
           <option value="">All Sub Companies</option>
           {subCompanies
@@ -228,8 +203,6 @@ export default function Payroll() {
         <select
           value={filterBranch}
           onChange={(e) => setFilterBranch(e.target.value)}
-          className={filterSelectClass}
-          style={filterSelectStyle}
         >
           <option value="">All Branches</option>
           {branches
@@ -242,16 +215,14 @@ export default function Payroll() {
 
       <div className="grid grid-cols-[minmax(400px,1fr)_1.5fr] gap-6 items-start">
         {/* Calculate Payroll Section */}
-        <div className="bg-white rounded-lg p-6 shadow-sm border border-gray-200 sticky top-4">
-          <h2 className="text-lg font-semibold text-gray-900 mb-5">Calculate Payroll</h2>
+        <div className="card" style={{ position: 'sticky', top: '1rem' }}>
+          <h2>Calculate Payroll</h2>
           <div>
-            <div className="mb-4">
-              <label className={formLabelClass}>Employee *</label>
+            <div className="form-group">
+              <label>Employee *</label>
               <select
                 value={selectedEmp}
                 onChange={(e) => setSelectedEmp(e.target.value)}
-                className={formInputClass}
-                style={filterSelectStyle}
               >
                 <option value="">Select Employee</option>
                 {employees.map(emp => (
@@ -262,14 +233,12 @@ export default function Payroll() {
               </select>
             </div>
 
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-4">
-              <div className="mb-4">
-                <label className={formLabelClass}>Month *</label>
+            <div className="form-row">
+              <div className="form-group">
+                <label>Month *</label>
                 <select
                   value={month}
                   onChange={(e) => setMonth(parseInt(e.target.value))}
-                  className={formInputClass}
-                  style={filterSelectStyle}
                 >
                   {[1,2,3,4,5,6,7,8,9,10,11,12].map(m => (
                     <option key={m} value={m}>
@@ -278,13 +247,11 @@ export default function Payroll() {
                   ))}
                 </select>
               </div>
-              <div className="mb-4">
-                <label className={formLabelClass}>Year *</label>
+              <div className="form-group">
+                <label>Year *</label>
                 <select
                   value={year}
                   onChange={(e) => setYear(parseInt(e.target.value))}
-                  className={formInputClass}
-                  style={filterSelectStyle}
                 >
                   {[2024, 2025, 2026].map(y => (
                     <option key={y} value={y}>{y}</option>
@@ -293,7 +260,7 @@ export default function Payroll() {
               </div>
             </div>
 
-            <button onClick={handleCalculate} className={btnPrimary}>
+            <button onClick={handleCalculate} className="btn btn-primary">
               Calculate Payroll
             </button>
           </div>

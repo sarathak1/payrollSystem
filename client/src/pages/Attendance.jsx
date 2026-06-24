@@ -188,42 +188,16 @@ export default function Attendance() {
     }
   }
 
-  // Shared select style (matches original .filters-row select)
-  const filterSelectClass =
-    'w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-900 text-[0.9375rem] appearance-none cursor-pointer focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]'
-  const filterSelectStyle = {
-    backgroundImage:
-      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236B7280' d='M6 9L1 4h10z'/%3E%3C/svg%3E\")",
-    backgroundRepeat: 'no-repeat',
-    backgroundPosition: 'right 0.75rem center',
-    paddingRight: '2rem'
-  }
-
-  // Reusable form input/select/textarea styles
-  const formInputClass =
-    'w-full px-4 py-3 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white transition-colors duration-150 focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]'
-  const formLabelClass = 'block mb-2 text-sm font-medium text-gray-700'
-  const formGroupClass = 'mb-4'
-
-  // Button classes
-  const btnBase =
-    'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-[0.9375rem] font-medium border cursor-pointer transition-colors duration-150 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed'
-  const btnPrimary = `${btnBase} bg-blue-600 text-white border-blue-600 hover:bg-blue-700 hover:border-blue-700`
-  const btnSecondary = `${btnBase} bg-white text-gray-700 border-gray-300 hover:bg-gray-50 hover:border-gray-400`
-  const btnSm = 'px-3 py-2 text-sm'
-
   return (
-    <div className="max-w-[1400px] mx-auto">
-      <div className="flex justify-between items-center mb-8 gap-4 flex-wrap">
-        <h1 className="text-gray-900 mb-0">Attendance Management</h1>
+    <div className="page-container">
+      <div className="page-header">
+        <h1>Attendance Management</h1>
       </div>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3 mb-6">
+      <div className="filters-row">
         <select
           value={filterGroup}
           onChange={(e) => { setFilterGroup(e.target.value); setFilterSubCompany(''); setFilterBranch('') }}
-          className={filterSelectClass}
-          style={filterSelectStyle}
         >
           <option value="">All Group Companies</option>
           {groups.filter(g => g.is_active !== false).map(g => (
@@ -241,8 +215,6 @@ export default function Attendance() {
               if (sub?.g_cid) setFilterGroup(sub.g_cid)
             }
           }}
-          className={filterSelectClass}
-          style={filterSelectStyle}
         >
           <option value="">All Sub Companies</option>
           {subCompanies
@@ -265,8 +237,6 @@ export default function Attendance() {
               }
             }
           }}
-          className={filterSelectClass}
-          style={filterSelectStyle}
         >
           <option value="">All Branches</option>
           {branches
@@ -279,17 +249,15 @@ export default function Attendance() {
 
       <div className="grid grid-cols-[400px_1fr] gap-6 items-start">
         {/* Mark Attendance Form */}
-        <div className="bg-white rounded-lg p-6 shadow-sm border border-gray-200 sticky top-4">
-          <h2 className="text-lg font-semibold text-gray-900 mb-5">Mark Attendance</h2>
+        <div className="card" style={{ position: 'sticky', top: '1rem' }}>
+          <h2>Mark Attendance</h2>
           <form onSubmit={handleSubmit}>
-            <div className={formGroupClass}>
-              <label className={formLabelClass}>Employee *</label>
+            <div className="form-group">
+              <label>Employee *</label>
               <select
                 value={selectedEmp}
                 onChange={(e) => setSelectedEmp(e.target.value)}
                 required
-                className={formInputClass}
-                style={filterSelectStyle}
               >
                 <option value="">Select Employee</option>
                 {employees.filter(emp => emp.is_active !== false).map(emp => (
@@ -300,25 +268,22 @@ export default function Attendance() {
               </select>
             </div>
 
-            <div className={formGroupClass}>
-              <label className={formLabelClass}>Date *</label>
+            <div className="form-group">
+              <label>Date *</label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
                 required
-                className={formInputClass}
               />
             </div>
 
-            <div className={formGroupClass}>
-              <label className={formLabelClass}>Status *</label>
+            <div className="form-group">
+              <label>Status *</label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
                 required
-                className={formInputClass}
-                style={filterSelectStyle}
               >
                 <option value="Present">Present</option>
                 <option value="Absent">Absent</option>
@@ -331,52 +296,49 @@ export default function Attendance() {
               </select>
             </div>
 
-            <div className={formGroupClass}>
-              <label className={formLabelClass}>Hours Worked</label>
+            <div className="form-group">
+              <label>Hours Worked</label>
               <input
                 type="number"
                 step="0.5"
                 value={hoursWorked}
                 onChange={(e) => setHoursWorked(e.target.value)}
                 placeholder="8.0"
-                className={formInputClass}
               />
             </div>
 
-            <div className={formGroupClass}>
-              <label className={formLabelClass}>Remarks</label>
+            <div className="form-group">
+              <label>Remarks</label>
               <textarea
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
                 rows="3"
                 placeholder="Any additional notes..."
-                className={`${formInputClass} resize-y min-h-[100px]`}
               />
             </div>
 
-            <button type="submit" className={btnPrimary}>Mark Attendance</button>
+            <button type="submit" className="btn btn-primary">Mark Attendance</button>
           </form>
         </div>
 
         {/* Attendance List */}
-        <div className="bg-white rounded-lg p-6 shadow-sm border border-gray-200">
+        <div className="card">
           <div className="flex justify-between items-center mb-5 flex-wrap gap-4">
-            <h2 className="text-lg font-semibold text-gray-900 m-0">Attendance Records</h2>
-            <div className="flex gap-2 items-center flex-wrap">
+            <h2 style={{ margin: 0 }}>Attendance Records</h2>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
               <button
                 onClick={handleBulkDefault}
                 disabled={bulkMarking}
-                className={btnSecondary}
+                className="btn btn-secondary"
                 title={`Mark all unmarked employees as "${defaultStatus}" for ${selectedMonth}/${selectedYear}`}
               >
                 {bulkMarking ? 'Marking...' : `Bulk Mark All as "${defaultStatus}"`}
               </button>
-              <div className="flex gap-3">
+              <div style={{ display: 'flex', gap: '0.75rem' }}>
                 <select
                   value={selectedMonth}
                   onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
-                  className="min-w-[140px] px-3 py-2 border border-gray-300 rounded-lg text-[0.9375rem] bg-white appearance-none cursor-pointer"
-                  style={filterSelectStyle}
+                  style={{ minWidth: '140px' }}
                 >
                   {[1,2,3,4,5,6,7,8,9,10,11,12].map(m => (
                     <option key={m} value={m}>
@@ -387,8 +349,7 @@ export default function Attendance() {
                 <select
                   value={selectedYear}
                   onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-                  className="min-w-[140px] px-3 py-2 border border-gray-300 rounded-lg text-[0.9375rem] bg-white appearance-none cursor-pointer"
-                  style={filterSelectStyle}
+                  style={{ minWidth: '140px' }}
                 >
                   {[2024, 2025, 2026].map(y => (
                     <option key={y} value={y}>{y}</option>
@@ -398,44 +359,41 @@ export default function Attendance() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead className="bg-gray-50">
+          <div className="table-wrapper">
+            <table>
+              <thead>
                 <tr>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Employee ID</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Date</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Status</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Hours</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Approved</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">Actions</th>
+                  <th>Employee ID</th>
+                  <th>Date</th>
+                  <th>Status</th>
+                  <th>Hours</th>
+                  <th>Approved</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {attendanceList.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="text-center p-8 text-gray-500 text-[0.9375rem]">
+                    <td colSpan="6" style={{ textAlign: 'center', padding: '2rem', color: 'var(--color-gray-500)' }}>
                       No attendance records for this period
                     </td>
                   </tr>
                 ) : attendanceList.map(att => (
-                  <tr key={att.attendance_id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 border-b border-gray-200 text-[0.9375rem] text-gray-900">{att.emp_id}</td>
-                    <td className="px-4 py-3 border-b border-gray-200 text-[0.9375rem] text-gray-900">{new Date(att.date).toLocaleDateString()}</td>
-                    <td className="px-4 py-3 border-b border-gray-200 text-[0.9375rem] text-gray-900">
-                      <span
-                        className="inline-block px-3 py-1 rounded-full text-[0.8125rem] font-medium text-white"
-                        style={{ backgroundColor: getStatusColor(att.status) }}
-                      >
+                  <tr key={att.attendance_id}>
+                    <td>{att.emp_id}</td>
+                    <td>{new Date(att.date).toLocaleDateString()}</td>
+                    <td>
+                      <span className="badge" style={{ backgroundColor: getStatusColor(att.status), color: 'white' }}>
                         {att.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 border-b border-gray-200 text-[0.9375rem] text-gray-900">{att.hours_worked || '-'}</td>
-                    <td className="px-4 py-3 border-b border-gray-200 text-[0.9375rem] text-gray-900">{att.approved_by ? '✓ Yes' : '✗ No'}</td>
-                    <td className="px-4 py-3 border-b border-gray-200 text-[0.9375rem] text-gray-900">
+                    <td>{att.hours_worked || '-'}</td>
+                    <td>{att.approved_by ? '✓ Yes' : '✗ No'}</td>
+                    <td>
                       {!att.approved_by && (
                         <button
                           onClick={() => handleApprove(att.attendance_id)}
-                          className={`${btnPrimary} ${btnSm}`}
+                          className="btn btn-primary btn-sm"
                         >
                           Approve
                         </button>

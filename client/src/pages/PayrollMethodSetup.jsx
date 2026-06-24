@@ -1,22 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { Plus, Edit, Lock, Unlock, Trash2, Settings,Calculator,Check, X } from 'lucide-react'
-// import { Plus, Edit, Trash2, ChevronDown, ChevronUp, ,  X } from 'lucide-react'
 import { useToast } from '../components/Toast'
 import ConfirmDialog from '../components/ConfirmDialog'
-
-const inputClass = 'w-full px-4 py-3 border border-gray-300 rounded-lg text-[0.9375rem] text-gray-900 bg-white transition-colors duration-150 focus:outline-none focus:border-blue-500 focus:shadow-[0_0_0_3px_var(--color-primary-50)]'
-const selectClass = `${inputClass} select-arrow appearance-none cursor-pointer`
-const labelClass = 'block mb-2 text-sm font-medium text-gray-700'
-const formGroupClass = 'mb-5'
-const formRowClass = 'grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-4'
-const checkboxInline = 'inline-flex items-center gap-2 px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-700 text-[0.9375rem] cursor-pointer'
-const btnBase = 'inline-flex items-center justify-center gap-2 rounded-lg text-[0.9375rem] font-medium border cursor-pointer transition-colors duration-150 whitespace-nowrap'
-const btnPrimary = `${btnBase} px-5 py-3 bg-blue-600 text-white border-blue-600 hover:bg-blue-700 hover:border-blue-700`
-const btnSecondary = `${btnBase} px-5 py-3 bg-white text-gray-700 border-gray-300 hover:bg-gray-50 hover:border-gray-400`
-const btnSm = 'px-3 py-2 text-sm'
-const btnIcon = 'inline-flex items-center justify-center p-2 aspect-square bg-white text-gray-700 border border-gray-300 rounded-lg cursor-pointer transition-colors duration-150 min-w-8 min-h-8 hover:bg-gray-50 hover:border-gray-400'
-const btnIconDanger = 'inline-flex items-center justify-center p-2 aspect-square bg-red-50 text-red-600 border border-red-200 rounded-lg cursor-pointer transition-colors duration-150 min-w-8 min-h-8 hover:bg-red-600 hover:text-white hover:border-red-600 disabled:opacity-50 disabled:cursor-not-allowed'
-const badgeBase = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-medium uppercase tracking-wider'
 export default function PayrollMethodSetup() {
   const toast = useToast()
   const [methods, setMethods] = useState([])
@@ -516,34 +501,34 @@ export default function PayrollMethodSetup() {
               </div> */}
               {/* {formData.calculation_method === 'Formula' && ( */}
 
-              <div className={formGroupClass}>
-                <label className={labelClass}>Formula *</label>
+              <div className="form-group">
+                <label>Formula *</label>
                 <textarea value={formData.formula_text}
                   onChange={(e) => setFormData(prev => ({ ...prev, formula_text: e.target.value }))}
                   placeholder="e.g., [CTC] * 0.4 or [BASIC] + [HRA]" rows={3}
-                  className={`${inputClass} resize-y min-h-[100px] font-mono`} />
+                  style={{ resize: 'vertical', minHeight: '100px', fontFamily: 'var(--font-mono)' }} />
               </div>
-              <div className="mb-4">
-                <label className="block text-sm font-medium mb-2 text-gray-500">Insert Variable:</label>
-                <div className="flex gap-2 flex-wrap">
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--color-gray-500)' }}>Insert Variable:</label>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                   {VARIABLES.map(v => (
-                    <button key={v.code} type="button" className={`${btnSecondary} ${btnSm}`}
+                    <button key={v.code} type="button" className="btn btn-secondary btn-sm"
                       onClick={() => insertVariable(v.code)} title={v.description}>
                       [{v.code}]
                     </button>
                   ))}
                 </div>
               </div>
-              <div className="flex gap-4 items-end flex-wrap">
-                <div className={`${formGroupClass} flex-1 min-w-[150px]`}>
-                  <label className={labelClass}>Sample CTC (for preview)</label>
+              <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                <div className="form-group" style={{ flex: 1, minWidth: '150px' }}>
+                  <label>Sample CTC (for preview)</label>
                   <input type="number" value={previewCtc} onChange={(e) => setPreviewCtc(e.target.value)}
-                    placeholder="600000" className={inputClass} />
+                    placeholder="600000" />
                 </div>
-                <button type="button" className={btnSecondary} onClick={handlePreviewFormula}>
+                <button type="button" className="btn btn-secondary" onClick={handlePreviewFormula}>
                   <Calculator size={16} /> Preview
                 </button>
-                <button type="button" className={btnPrimary} onClick={handleValidateFormula}>
+                <button type="button" className="btn btn-primary" onClick={handleValidateFormula}>
                   <Check size={16} /> Validate
                 </button>
               </div>
