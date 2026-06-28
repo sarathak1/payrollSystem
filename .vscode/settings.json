@@ -1,0 +1,17 @@
+{
+    "prisma.pinToPrisma6": true,
+    "typescript.tsdk": null,
+    "typescript.enablePromptUseWorkspaceTsdk": false,
+    "javascript.implicitProjectConfig.checkJs": false,
+    "typescript.preferences.includePackageJsonAutoImports": "auto",
+    "typescript.inlayHints.functionLikeReturnTypes.enabled": false,
+    "typescript.inlayHints.parameterTypes.enabled": false,
+    "editor.quickSuggestions": {
+        "strings": true,
+        "comments": false,
+        "other": true
+    },
+    "editor.parameterHints.enabled": true,
+    "editor.suggestOnTriggerCharacters": true,
+    "editor.inlineSuggest.enabled": true
+}

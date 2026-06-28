@@ -941,10 +941,8 @@ app.post('/api/pay-heads', async (req, res) => {
     head_name,
     head_type,
     s_cid = null,
-    calculation_method = 'Fixed',
     formula_expression = null,
     depends_on_pay_id = null,
-    display_order = 0,
     is_active = true
   } = req.body;
   if (!head_name || !head_type) return res.status(400).json({ error: 'head_name and head_type required' });
@@ -961,10 +959,8 @@ app.post('/api/pay-heads', async (req, res) => {
       head_name,
       head_type,
       s_cid,
-      calculation_method,
       formula_expression,
       depends_on_pay_id: depends_on_pay_id ? parseInt(depends_on_pay_id) : null,
-      display_order: parseInt(display_order || 0),
       is_active: parseBooleanFlag(is_active, true)
     }
   });
@@ -977,7 +973,7 @@ app.get('/api/pay-heads', async (req, res) => {
     ...(s_cid ? { OR: [{ s_cid }, { s_cid: null }] } : {}),
     ...(include_inactive === 'true' ? {} : { is_active: true })
   };
-  const pays = await prisma.payHead.findMany({ where, include: { dependsOn: true }, orderBy: [{ display_order: 'asc' }, { head_name: 'asc' }] });
+  const pays = await prisma.payHead.findMany({ where, include: { dependsOn: true }, orderBy: [ { head_name: 'asc' }] });
   res.json(pays);
 });
 

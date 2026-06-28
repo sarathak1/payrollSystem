@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react'
-import { Plus, Edit, Lock, Unlock, Trash2, Settings,Calculator,Check, X } from 'lucide-react'
+import { Plus, Edit, Lock, Unlock, Trash2, Settings, Calculator, Check, X } from 'lucide-react'
 import { useToast } from '../components/Toast'
 import ConfirmDialog from '../components/ConfirmDialog'
+import {
+  Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow
+} from "@/components/ui/table"
+import { Input } from "@/components/ui/input"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 export default function PayrollMethodSetup() {
   const toast = useToast()
   const [methods, setMethods] = useState([])
@@ -20,7 +25,9 @@ export default function PayrollMethodSetup() {
 
   const [formData, setFormData] = useState({
     method_name: '',
-    method_type: 'Fixed',
+    formula_expression: '',
+    head_type: 'Earning',
+    max_cap: '123',
     wef_date: new Date().toISOString().split('T')[0],
     is_active: true
   })
@@ -39,21 +46,38 @@ export default function PayrollMethodSetup() {
     fetchData()
   }, [])
 
-    const formatCurrency = (amount) => {
+  const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount || 0)
   }
 
-  const handleValidateFormula = async () => {
-    if (!formData.formula_text) { toast.warning('Enter a formula to validate'); return }
+  const handleAutoComplete = async (value='',cursorPosition) => {
+    
     try {
-      const res = await fetch('/api/pay-heads/validate-formula', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ expression: formData.formula_text, sample_ctc: parseFloat(previewCtc) || 600000 })
-      })
-      const result = await res.json()
-      setValidationResult(result)
-      if (res.ok) toast.success('Formula is valid')
-      else toast.error(result.error || 'Formula validation failed')
+      // const res = await fetch('/api/pay-heads/validate-formula', {
+      //   method: 'POST', headers: { 'Content-Type': 'application/json' },
+      //   body: JSON.stringify({ expression: formData.formula_text, sample_ctc: parseFloat(previewCtc) || 600000 })
+      // })
+      // const result = await res.json()
+      // setValidationResult(result)
+
+      setFormData(prev => ({...prev,formula_expression:value}))
+
+      var formula = value
+      var split = formula.split(/(\s+)/) //any whitspace
+      var end = formula.slice(0,cursorPosition)
+      var match = end.match(/ [\w]+$ /)
+      let lastWord = match?match[0]:''
+      
+      //filter from payhead
+      var matchingPayhead = payHeads.filter(p=>p.head_name.toLowerCase().startsWith(lastWord.toLowerCase()))
+      console.log(matchingPayhead)
+      console.log(lastWord,end)
+       
+
+
+
+      // if (res.ok) toast.success('Formula is valid')
+      // else toast.error(result.error || 'Formula validation failed')
     } catch { toast.error('Error validating formula') }
   }
 
@@ -110,6 +134,61 @@ export default function PayrollMethodSetup() {
     wefDate.setHours(0, 0, 0, 0)
     return wefDate >= today
   }
+
+  /* send api post to create new payhead */
+
+  const addPayhead = async () => {
+    try {
+      handleValidateFormula()
+
+
+
+
+      const res = await fetch(`/api/pay-heads`,
+        {
+          method: "POST",
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            head_name: formData.method_name,
+            head_type: formData.head_type,
+            s_cid: null,
+            formula_expression: formData.formula_expression,
+            depends_on_pay_id: null,
+            max_cap: Number(formData.max_cap),
+            is_active: true
+          })
+
+        }
+      )
+      if (res.ok) {
+        const r = await res.json()
+        console.log(r);
+      }
+      /* 
+      head_code: provided_head_code,
+    head_name,
+    head_type,
+    s_cid = null,
+    formula_expression = null,
+    depends_on_pay_id = null,
+    is_active = true
+      const res = await fetch('/api/sub-companies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ s_cmp_id: scid, ...payload }),
+      }) */
+      const data = await res.json()
+      setAssignedPayHeads(Array.isArray(data) ? data : [])
+    } catch {
+      setAssignedPayHeads([])
+    }
+
+  }
+
+  // fetch exisitng pay head and auto populate formula, hmm if it has any variable in it then it should be autoadded , if user removes it then error, or else new name with variation 
+
+  const handleChange = (key, value) => setFormData(prev => ({ ...prev, [key]: value }))
+
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -501,7 +580,7 @@ export default function PayrollMethodSetup() {
               </div> */}
               {/* {formData.calculation_method === 'Formula' && ( */}
 
-              <div className="form-group">
+              {/* <div className="form-group">
                 <label>Formula *</label>
                 <textarea value={formData.formula_text}
                   onChange={(e) => setFormData(prev => ({ ...prev, formula_text: e.target.value }))}
@@ -547,7 +626,65 @@ export default function PayrollMethodSetup() {
                     </div>
                   )}
                 </div>
-              )}
+              )} */}
+              <h4 className="px-2">Earning</h4>
+
+              <Table className="table-auto">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[100px]">Name</TableHead>
+                    <TableHead className="col-span-2">Formula</TableHead>
+                    <TableHead>max</TableHead>
+                    <TableHead className="text-right">Preview amount</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <TableRow>
+                    {/* name */}
+                    <TableCell className="font-medium text-left align-middle ">
+                      <Field >
+                        {/* data-invalid */}
+                        {/* <FieldLabel htmlFor="input-invalid">Invalid Input</FieldLabel> */}
+                        <Input id="input-invalid"
+                          value={formData.method_name}
+                          onChange={(e) => handleChange("method_name", e.target.value)} />
+                        <FieldDescription>
+                          {/* Validation Error */}
+                        </FieldDescription>
+                      </Field>
+                    </TableCell>
+
+                    {/*formula */}
+
+                    <TableCell className="font-medium text-left align-middle col-span-2">
+                      <Field >
+                        {/* <FieldLabel htmlFor="input-invalid">Invalid Input</FieldLabel> */}
+                        <Input id="input-invalid"
+                          value={formData.formula_expression}
+                          onChange={(e) => {
+                            handleAutoComplete(e.target.value ,e.target.selectionStart)
+                          }} />
+                        {/* aria-invalid */}
+                        <FieldDescription>
+                          {/* Validation Error */}
+                        </FieldDescription>
+                      </Field>
+                    </TableCell>
+
+                    {/* max */}
+
+
+                    <TableCell className="text-left align-middle "><Input value={formData.max_cap}
+                      onChange={(e) => handleChange("max_cap", e.target.value)}></Input></TableCell>
+
+                    {/* preview amount */}
+                    <TableCell className="font-medium text-center align-top"><label>123123</label></TableCell>
+
+                    <TableCell className="font-medium text-center align-top"><button type="button" className="btn  btn-secondary " onClick={addPayhead}><Plus size="20"></Plus></button></TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
 
               {/* )} */}
             </div>
