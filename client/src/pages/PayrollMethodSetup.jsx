@@ -7,6 +7,9 @@ import {
 } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import FormulaInput from "@/components/FormulaInput"
+import NameSuggest from "@/components/NameSuggest"
+import { useCallback, useMemo } from 'react'
 export default function PayrollMethodSetup() {
   const toast = useToast()
   const [methods, setMethods] = useState([])
@@ -31,66 +34,36 @@ export default function PayrollMethodSetup() {
     wef_date: new Date().toISOString().split('T')[0],
     is_active: true
   })
+
+  // Per-table row state. Each row is one payhead: existing (pay_id set) or new.
+  const [earnings, setEarnings] = useState([])
+  const [deductions, setDeductions] = useState([])
+
   const VARIABLES = [
     { code: 'CTC', description: 'Annual CTC' },
     { code: 'MONTHLY_CTC', description: 'Monthly CTC (CTC / 12)' },
-    { code: 'BASIC', description: 'Basic Salary' },
-    { code: 'HRA', description: 'House Rent Allowance' },
-    { code: 'DA', description: 'Dearness Allowance' },
-    { code: 'OTHER_ALLOWANCE', description: 'Other Allowances' },
-    { code: 'DAYS_PRESENT', description: 'Days Present' },
-    { code: 'DAYS_IN_MONTH', description: 'Days in Month' }
+    
   ]
 
   useEffect(() => {
     fetchData()
   }, [])
 
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount || 0)
+  const handleAutoComplete = (value) => {
+    // Kept for legacy single-row creation modal — no longer the primary path.
+    setFormData(prev => ({ ...prev, formula_expression: value }))
   }
 
-  const handleAutoComplete = async (value='',cursorPosition) => {
-    
-    try {
-      // const res = await fetch('/api/pay-heads/validate-formula', {
-      //   method: 'POST', headers: { 'Content-Type': 'application/json' },
-      //   body: JSON.stringify({ expression: formData.formula_text, sample_ctc: parseFloat(previewCtc) || 600000 })
-      // })
-      // const result = await res.json()
-      // setValidationResult(result)
-
-      setFormData(prev => ({...prev,formula_expression:value}))
-
-      var formula = value
-      var split = formula.split(/(\s+)/) //any whitspace
-      var end = formula.slice(0,cursorPosition)
-      var match = end.match(/ [\w]+$ /)
-      let lastWord = match?match[0]:''
-      
-      //filter from payhead
-      var matchingPayhead = payHeads.filter(p=>p.head_name.toLowerCase().startsWith(lastWord.toLowerCase()))
-      console.log(matchingPayhead)
-      console.log(lastWord,end)
-       
-
-
-
-      // if (res.ok) toast.success('Formula is valid')
-      // else toast.error(result.error || 'Formula validation failed')
-    } catch { toast.error('Error validating formula') }
-  }
-
-  const handlePreviewFormula = () => {
-    if (!formData.formula_text) { toast.warning('Enter a formula to preview'); return }
-    const vars = { CTC: parseFloat(previewCtc) || 600000 }
-    const preview_value = evaluateExpression(formData.formula_text, vars)
-    setPreviewResult({ preview_value })
-  }
-
-  function evaluateExpression(expressionText, vars = {}) {
+  const evaluateExpression = useCallback((expressionText, extras = {}) => {
     try {
       let expr = String(expressionText || '').trim()
+      const BASE_VARS = {
+        CTC: parseFloat(previewCtc) || 600000,
+        MONTHLY_CTC: (parseFloat(previewCtc) || 600000) / 12,
+        
+        
+      }
+      const vars = { ...BASE_VARS, ...extras }
       const sortedKeys = Object.keys(vars).sort((a, b) => b.length - a.length)
       sortedKeys.forEach(key => {
         const safeKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -100,7 +73,11 @@ export default function PayrollMethodSetup() {
       const result = Function('"use strict"; return (' + expr + ')')()
       return typeof result === 'number' && isFinite(result) ? Math.round(result * 100) / 100 : 0
     } catch { return 0 }
-  }
+  }, [previewCtc])
+
+  const formatCurrency = useCallback((amount) => {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount || 0)
+  }, [])
   const fetchData = async () => {
     try {
       const [methodsData, payHeadsData] = await Promise.all([
@@ -121,9 +98,49 @@ export default function PayrollMethodSetup() {
     try {
       const res = await fetch(`/api/payroll-methods/${methodId}/pay-heads`)
       const data = await res.json()
-      setAssignedPayHeads(Array.isArray(data) ? data : [])
+      // Server returns { method_id, method_name, assignments: [...] } where each
+      // assignment row carries the pay_head details under .payHead.
+      const list = Array.isArray(data?.assignments) ? data.assignments : []
+      const flat = list.map(a => ({
+        // Assignment-level fields
+        pay_id: a.pay_id,
+        sequence_order: a.sequence_order,
+        display_label: a.display_label,
+        // PayHead fields, flattened for convenience
+        ...(a.payHead || {}),
+      }))
+      setAssignedPayHeads(flat)
+
+      const earn = flat
+        .filter(r => (r.head_type || 'Earning').toLowerCase() !== 'deduction')
+        .map(r => ({
+          localId: crypto.randomUUID(),
+          pay_id: r.pay_id,
+          head_name: r.head_name,
+          head_code: r.head_code,
+          formula_expression: r.formula_expression || '',
+          max_cap: r.max_cap ?? '',
+          isNew: false,
+          _original: r,
+        }))
+      const ded = flat
+        .filter(r => (r.head_type || '').toLowerCase() === 'deduction')
+        .map(r => ({
+          localId: crypto.randomUUID(),
+          pay_id: r.pay_id,
+          head_name: r.head_name,
+          head_code: r.head_code,
+          formula_expression: r.formula_expression || '',
+          max_cap: r.max_cap ?? '',
+          isNew: false,
+          _original: r,
+        }))
+      setEarnings(earn)
+      setDeductions(ded)
     } catch {
       setAssignedPayHeads([])
+      setEarnings([])
+      setDeductions([])
     }
   }
 
@@ -135,58 +152,113 @@ export default function PayrollMethodSetup() {
     return wefDate >= today
   }
 
-  /* send api post to create new payhead */
+  /* ----- Payhead table helpers ----------------------------------------- */
 
-  const addPayhead = async () => {
-    try {
-      handleValidateFormula()
+  // Defer state updates to the next microtask. This guarantees they NEVER
+  // land inside the parent's render commit, even if a child inadvertently
+  // calls them during a render pass (which is exactly what triggered the
+  // "Cannot update a component while rendering" warning).
+  const safeSet = (setter) => (updater) => {
+    queueMicrotask(() => setter(updater))
+  }
+  const safeSetEarnings = useMemo(() => safeSet(setEarnings), [setEarnings])
+  const safeSetDeductions = useMemo(() => safeSet(setDeductions), [setDeductions])
+  const updateRow = useCallback((kind, index, patch) => {
+    const setter = kind === 'Deduction' ? safeSetDeductions : safeSetEarnings
+    setter(prev => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)))
+  }, [safeSetEarnings, safeSetDeductions])
 
+  const addRow = useCallback((kind, initial = {}) => {
+    const setter = kind === 'Deduction' ? safeSetDeductions : safeSetEarnings
+    setter(prev => [
+      ...prev,
+      {
+        localId: crypto.randomUUID(),
+        head_name: initial.head_name || '',
+        head_code: initial.head_code || '',
+        formula_expression: initial.formula_expression || '',
+        max_cap: initial.max_cap ?? '',
+        pay_id: initial.pay_id || undefined,
+        isNew: !initial.pay_id,
+      },
+    ])
+  }, [safeSetEarnings, safeSetDeductions])
 
+  const removeRow = useCallback((kind, index) => {
+    const setter = kind === 'Deduction' ? safeSetDeductions : safeSetEarnings
+    setter(prev => prev.filter((_, i) => i !== index))
+  }, [safeSetEarnings, safeSetDeductions])
 
+  /* Stable callbacks for the memoized PayheadEditor. */
+  const onChangeFieldEarning = useCallback((idx, key, val) => updateRow('Earning', idx, { [key]: val }), [updateRow])
+  const onChangeFieldDeduction = useCallback((idx, key, val) => updateRow('Deduction', idx, { [key]: val }), [updateRow])
+  const onRemoveEarning = useCallback((idx) => removeRow('Earning', idx), [removeRow])
+  const onRemoveDeduction = useCallback((idx) => removeRow('Deduction', idx), [removeRow])
+  const onAddRowEarning = useCallback((initial) => addRow('Earning', initial), [addRow])
+  const onAddRowDeduction = useCallback((initial) => addRow('Deduction', initial), [addRow])
+  const setPreviewCtcStable = useCallback((v) => setPreviewCtc(v), [setPreviewCtc])
 
-      const res = await fetch(`/api/pay-heads`,
-        {
-          method: "POST",
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            head_name: formData.method_name,
-            head_type: formData.head_type,
-            s_cid: null,
-            formula_expression: formData.formula_expression,
-            depends_on_pay_id: null,
-            max_cap: Number(formData.max_cap),
-            is_active: true
-          })
-
-        }
-      )
-      if (res.ok) {
-        const r = await res.json()
-        console.log(r);
-      }
-      /* 
-      head_code: provided_head_code,
-    head_name,
-    head_type,
-    s_cid = null,
-    formula_expression = null,
-    depends_on_pay_id = null,
-    is_active = true
-      const res = await fetch('/api/sub-companies', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ s_cmp_id: scid, ...payload }),
-      }) */
-      const data = await res.json()
-      setAssignedPayHeads(Array.isArray(data) ? data : [])
-    } catch {
-      setAssignedPayHeads([])
+  // When a name is picked (or "create new" chosen), fill in formula/max.
+  // The kind is bound at the call site (Earning/Deduction); the row index
+  // is passed when the actual pick happens, so this stays a stable callback.
+  const onNamePick = useCallback((kind, picked, index) => {
+    if (!picked) return
+    if (typeof index !== 'number' || index < 0) return
+    if (picked.isNew) {
+      updateRow(kind, index, { isNew: true, pay_id: undefined, head_code: undefined, _original: null })
+      return
     }
+    updateRow(kind, index, {
+      head_name: picked.head_name,
+      head_code: picked.head_code,
+      formula_expression: picked.formula_expression || '',
+      max_cap: picked.max_cap ?? '',
+      pay_id: picked.pay_id,
+      isNew: false,
+      _original: picked,
+    })
+  }, [updateRow])
 
+  // Extract identifiers from a formula. Recognizes bare identifiers like BASIC
+  // and bracketed ones like [BASIC]. Strips operators and numbers.
+  const extractPayheadRefs = (formula) => {
+    if (!formula) return []
+    const tokens = String(formula)
+      .replace(/[\[\]]/g, ' ')
+      .split(/[^A-Za-z0-9_]+/)
+      .filter(Boolean)
+    const SKIP = new Set(['CTC', 'MONTHLY_CTC', 'BASIC', 'HRA', 'DA', 'OTHER_ALLOWANCE',
+                          'DAYS_PRESENT', 'DAYS_IN_MONTH', 'GROSS', 'PT'])
+    return Array.from(new Set(tokens.filter(t => !SKIP.includes(t.toUpperCase()))))
   }
 
-  // fetch exisitng pay head and auto populate formula, hmm if it has any variable in it then it should be autoadded , if user removes it then error, or else new name with variation 
+  // Add empty rows for any referenced payhead not already in either table.
+  const queueAutoAdd = (kind, refs, currentName) => {
+    const allRows = [...earnings, ...deductions]
+    refs.forEach(ref => {
+      if (ref.toLowerCase() === (currentName || '').toLowerCase()) return
+      if (allRows.some(r => r.head_name?.toLowerCase() === ref.toLowerCase())) return
+      const existingPayhead = payHeads.find(p => p.head_name?.toLowerCase() === ref.toLowerCase())
+      const setter = kind === 'Deduction' ? setDeductions : setEarnings
+      setter(prev => [
+        ...prev,
+        existingPayhead
+          ? {
+              localId: crypto.randomUUID(),
+              head_name: existingPayhead.head_name,
+              head_code: existingPayhead.head_code,
+              formula_expression: existingPayhead.formula_expression || '',
+              max_cap: existingPayhead.max_cap ?? '',
+              pay_id: existingPayhead.pay_id,
+              isNew: false,
+              _original: existingPayhead,
+            }
+          : { localId: crypto.randomUUID(), head_name: ref, formula_expression: '', max_cap: '', isNew: true },
+      ])
+    })
+  }
 
+  /* handleChange is kept for the create-method modal fields (CTC, etc.). */
   const handleChange = (key, value) => setFormData(prev => ({ ...prev, [key]: value }))
 
 
@@ -294,6 +366,79 @@ export default function PayrollMethodSetup() {
     setShowAssignPanel(false)
     setSelectedMethod(null)
     setAssignedPayHeads([])
+    setEarnings([])
+    setDeductions([])
+  }
+
+  /**
+   * Save handler:
+   *   1) For every "new" row in either table, POST /api/pay-heads.
+   *      Capture the returned pay_id and patch the row in place.
+   *   2) PUT the ordered list of pay_ids to the method.
+   */
+  const handleSavePayHeadOrder = async () => {
+    if (!selectedMethod) return
+    if (earnings.length === 0 && deductions.length === 0) {
+      toast.warning('Add at least one payhead before saving')
+      return
+    }
+    try {
+      const persisted = []
+      // earnings first, then deductions — this is the order saved.
+      const tagAnd = (rows, kind) =>
+        rows.map(r => ({ ...r, _kind: kind }))
+      const allRows = [...tagAnd(earnings, 'Earning'), ...tagAnd(deductions, 'Deduction')]
+
+      for (let i = 0; i < allRows.length; i++) {
+        const row = allRows[i]
+        if (row.isNew || !row.pay_id) {
+          const res = await fetch('/api/pay-heads', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              head_name: row.head_name,
+              head_code: row.head_code || undefined,
+              head_type: row._kind === 'Deduction' ? 'Deduction' : 'Income',
+              s_cid: null,
+              formula_expression: row.formula_expression || null,
+              depends_on_pay_id: null,
+              max_cap: row.max_cap === '' ? null : Number(row.max_cap),
+              is_active: true,
+            }),
+          })
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}))
+            toast.error(err.error || `Failed to create payhead "${row.head_name}"`)
+            return
+          }
+          const created = await res.json()
+          persisted.push({ ...row, pay_id: created.pay_id, isNew: false })
+        } else {
+          persisted.push(row)
+        }
+      }
+      // Server expects: { assignments: [{ pay_id, sequence_order? }] }
+      const assignments = persisted
+        .filter(r => r.pay_id)
+        .map((r, idx) => ({ pay_id: r.pay_id, sequence_order: idx }))
+
+      const saveRes = await fetch(`/api/payroll-methods/${selectedMethod.method_id}/pay-heads`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assignments }),
+      })
+      if (saveRes.ok) {
+        toast.success(`Saved ${assignments.length} payheads`)
+        await fetchData()
+        closeAssignPanel()
+      } else {
+        const err = await saveRes.json().catch(() => ({}))
+        toast.error(err.error || 'Failed to save assignment')
+      }
+    } catch (err) {
+      console.error(err)
+      toast.error('Error saving payhead assignment')
+    }
   }
 
   const handleMovePayHead = (index, direction) => {
@@ -304,28 +449,6 @@ export default function PayrollMethodSetup() {
     newList[index] = newList[targetIndex]
     newList[targetIndex] = temp
     setAssignedPayHeads(newList)
-  }
-
-  const handleSavePayHeadOrder = async () => {
-    if (!selectedMethod) return
-    try {
-      const res = await fetch(`/api/payroll-methods/${selectedMethod.method_id}/pay-heads`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          pay_head_ids: assignedPayHeads.map(ph => ph.pay_id || ph.method_payhead_id)
-        })
-      })
-      if (res.ok) {
-        toast.success('Pay head order saved')
-        closeAssignPanel()
-      } else {
-        const err = await res.json().catch(() => ({}))
-        toast.error(err.error || 'Failed to save order')
-      }
-    } catch {
-      toast.error('Error saving pay head order')
-    }
   }
 
   const handleRemovePayHead = (index) => {
@@ -627,64 +750,37 @@ export default function PayrollMethodSetup() {
                   )}
                 </div>
               )} */}
-              <h4 className="px-2">Earning</h4>
+              <PayheadEditor
+                kind="Earning"
+                rows={earnings}
+                payHeads={payHeads}
+                variables={VARIABLES}
+                onPickName={(picked, i) => onNamePick('Earning', picked, i)}
+                onChangeField={onChangeFieldEarning}
+                onRemove={onRemoveEarning}
+                onAddRow={onAddRowEarning}
+                previewCtc={previewCtc}
+                setPreviewCtc={setPreviewCtcStable}
+                evaluateExpression={evaluateExpression}
+                formatCurrency={formatCurrency}
+                siblingRows={deductions}
+              />
 
-              <Table className="table-auto">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[100px]">Name</TableHead>
-                    <TableHead className="col-span-2">Formula</TableHead>
-                    <TableHead>max</TableHead>
-                    <TableHead className="text-right">Preview amount</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <TableRow>
-                    {/* name */}
-                    <TableCell className="font-medium text-left align-middle ">
-                      <Field >
-                        {/* data-invalid */}
-                        {/* <FieldLabel htmlFor="input-invalid">Invalid Input</FieldLabel> */}
-                        <Input id="input-invalid"
-                          value={formData.method_name}
-                          onChange={(e) => handleChange("method_name", e.target.value)} />
-                        <FieldDescription>
-                          {/* Validation Error */}
-                        </FieldDescription>
-                      </Field>
-                    </TableCell>
-
-                    {/*formula */}
-
-                    <TableCell className="font-medium text-left align-middle col-span-2">
-                      <Field >
-                        {/* <FieldLabel htmlFor="input-invalid">Invalid Input</FieldLabel> */}
-                        <Input id="input-invalid"
-                          value={formData.formula_expression}
-                          onChange={(e) => {
-                            handleAutoComplete(e.target.value ,e.target.selectionStart)
-                          }} />
-                        {/* aria-invalid */}
-                        <FieldDescription>
-                          {/* Validation Error */}
-                        </FieldDescription>
-                      </Field>
-                    </TableCell>
-
-                    {/* max */}
-
-
-                    <TableCell className="text-left align-middle "><Input value={formData.max_cap}
-                      onChange={(e) => handleChange("max_cap", e.target.value)}></Input></TableCell>
-
-                    {/* preview amount */}
-                    <TableCell className="font-medium text-center align-top"><label>123123</label></TableCell>
-
-                    <TableCell className="font-medium text-center align-top"><button type="button" className="btn  btn-secondary " onClick={addPayhead}><Plus size="20"></Plus></button></TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
+              <PayheadEditor
+                kind="Deduction"
+                rows={deductions}
+                payHeads={payHeads}
+                variables={VARIABLES}
+                onPickName={(picked, i) => onNamePick('Deduction', picked, i)}
+                onChangeField={onChangeFieldDeduction}
+                onRemove={onRemoveDeduction}
+                onAddRow={onAddRowDeduction}
+                previewCtc={previewCtc}
+                setPreviewCtc={setPreviewCtcStable}
+                evaluateExpression={evaluateExpression}
+                formatCurrency={formatCurrency}
+                siblingRows={earnings}
+              />
 
               {/* )} */}
             </div>
@@ -692,7 +788,7 @@ export default function PayrollMethodSetup() {
             <div className="modal-footer">
               <button type="button" onClick={closeAssignPanel} className="btn btn-secondary">Cancel</button>
               <button onClick={handleSavePayHeadOrder} className="btn btn-primary">
-                Save Pay Head Order
+                Save Pay Heads
               </button>
             </div>
           </div>
@@ -712,3 +808,245 @@ export default function PayrollMethodSetup() {
     </div>
   )
 }
+
+/* ---- Inline editor used for the Earnings + Deductions tables -------- */
+
+const PayheadEditor = React.memo(function PayheadEditor({
+  kind,
+  rows,
+  payHeads,
+  variables,
+  onPickName,
+  onChangeField,
+  onRemove,
+  onAddRow,
+  previewCtc,
+  setPreviewCtc,
+  evaluateExpression,
+  formatCurrency,
+  siblingRows,
+}) {
+  // Filtered pay-head suggestions for this table (Earning vs Deduction).
+  // Memoized so the prop reference passed to every row's NameSuggest stays
+  // stable when only `rows` changes.
+  const filteredPayHeads = useMemo(
+    () => payHeads.filter(p =>
+      kind === 'Deduction' ? p.head_type === 'Deduction' : p.head_type !== 'Deduction'
+    ),
+    [payHeads, kind]
+  )
+
+  // Memoized dep resolution: precompute one `vars` object per render so we
+  // don't run `Function('"use strict"; return ...')()` per row per render.
+  const depVars = useMemo(() => {
+    const allRows = [...(rows || []), ...(siblingRows || [])]
+    const vars = {}
+    allRows.forEach(r => {
+      if (!r.head_name) return
+      const v = evaluateExpression(r.formula_expression || '0')
+      if (v && !isNaN(v)) vars[r.head_name] = v
+    })
+    return vars
+  }, [rows, siblingRows, evaluateExpression])
+
+  const previewValue = (row) => {
+    const expr = row.formula_expression
+    if (!expr) return 0
+    return evaluateExpression(expr, depVars)
+  }
+
+  const isEarning = kind === 'Earning'
+
+  return (
+    <div style={{ marginTop: '1rem' }}>
+      {isEarning && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem',
+            padding: '0.75rem 1rem',
+            marginBottom: '0.75rem',
+            background: 'var(--color-gray-50, #f9fafb)',
+            border: '1px solid var(--color-gray-200)',
+            borderRadius: '0.5rem',
+          }}
+        >
+          <label style={{ fontSize: '0.875rem', fontWeight: 500 }}>Sample CTC</label>
+          <Input
+            value={previewCtc}
+            onChange={(e) => setPreviewCtc(e.target.value)}
+            placeholder="600000"
+            style={{ maxWidth: '200px' }}
+          />
+          <span style={{ fontSize: '0.75rem', color: 'var(--color-gray-500)' }}>
+            Used for formula previews in this panel.
+          </span>
+        </div>
+      )}
+
+      <h4 style={{ marginBottom: '0.5rem' }}>
+        {kind === 'Earning' ? 'Earnings' : 'Deductions'} ({rows.length})
+      </h4>
+
+      <Table className="table-auto">
+        <TableHeader>
+          <TableRow>
+            <TableHead style={{ width: '180px' }}>Name</TableHead>
+            <TableHead>Formula</TableHead>
+            <TableHead style={{ width: '110px' }}>Max</TableHead>
+            <TableHead className="text-right" style={{ width: '140px' }}>Preview</TableHead>
+            <TableHead className="text-right" style={{ width: '60px' }}> </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={5} style={{ textAlign: 'center', padding: '0.75rem', color: 'var(--color-gray-400)', fontSize: '0.75rem' }}>
+                No {kind === 'Earning' ? 'earnings' : 'deductions'} yet — type a name in the row below and press the + button.
+              </TableCell>
+            </TableRow>
+          )}
+          {rows.map((row, i) => {
+            const preview = previewValue(row)
+            const capped = row.max_cap && !isNaN(parseFloat(row.max_cap)) && preview > parseFloat(row.max_cap)
+              ? parseFloat(row.max_cap)
+              : preview
+            return (
+              <TableRow key={row.localId}>
+                <TableCell className="align-middle">
+                  <NameSuggest
+                    value={row.head_name || ''}
+                    onChange={(v) => onChangeField(i, 'head_name', v)}
+                    onPick={(picked) => onPickName(picked, i)}
+                    suggestions={filteredPayHeads}
+                    placeholder="basic, hra…"
+                  />
+                </TableCell>
+                <TableCell className="align-middle">
+                  <FormulaInput
+                    value={row.formula_expression || ''}
+                    onChange={(v) => onChangeField(i, 'formula_expression', v)}
+                    payHeads={payHeads}
+                    variables={variables}
+                    placeholder="e.g., BASIC + HRA"
+                    rows={1}
+                  />
+                </TableCell>
+                <TableCell className="align-middle">
+                  <Input
+                    value={row.max_cap ?? ''}
+                    onChange={(e) => onChangeField(i, 'max_cap', e.target.value)}
+                    placeholder="∞"
+                  />
+                </TableCell>
+                <TableCell className="text-right align-middle" style={{ fontFamily: 'var(--font-mono)' }}>
+                  {formatCurrency(capped)}
+                  {capped !== preview && (
+                    <div style={{ fontSize: '0.7rem', color: 'var(--color-warning-600, #d97706)' }}>capped</div>
+                  )}
+                </TableCell>
+                <TableCell className="text-right align-middle">
+                  <button
+                    type="button"
+                    className="btn-icon btn-icon-danger"
+                    onClick={() => onRemove(i)}
+                    title="Remove row"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </TableCell>
+              </TableRow>
+            )
+          })}
+
+          {/* Permanent input row at the bottom: type a name, click + to add. */}
+          <AddRowInput
+            kind={kind}
+            payHeads={filteredPayHeads}
+            onAddRow={onAddRow}
+          />
+        </TableBody>
+      </Table>
+    </div>
+  )
+})
+
+/**
+ * AddRowInput — single trailing row with a Name cell + + Add button.
+ *
+ * Behaviour:
+ *   - Type a name → it's stored locally as the "draft".
+ *   - Pick from the dropdown → the draft becomes the full payhead record
+ *     (name + head_code + formula_expression + max_cap + pay_id).
+ *   - Press + → adds a new row to the parent table, seeded with the draft.
+ *     The new row comes in fully populated — including formula and max
+ *     if the user picked an existing payhead.
+ */
+const AddRowInput = React.memo(function AddRowInput({ kind, payHeads, onAddRow }) {
+  const [draftName, setDraftName] = useState('')
+  const [draftFull, setDraftFull] = useState(null)
+
+  const reset = () => {
+    setDraftName('')
+    setDraftFull(null)
+  }
+
+  const add = () => {
+    const name = (draftName || '').trim()
+    if (!name) return
+    console.log('Adding new row:', { name, draftFull })
+    onAddRow({
+      head_name: name,
+      head_code: draftFull?.head_code,
+      formula_expression: draftFull?.formula_expression || '',
+      max_cap: draftFull?.max_cap ?? '',
+      pay_id: draftFull?.pay_id,
+    })
+    reset()
+  }
+
+  return (
+    <TableRow style={{ background: 'var(--color-gray-50, #f9fafb)' }}>
+      <TableCell colSpan={2} className="align-middle">
+        <NameSuggest
+          value={draftName}
+          onChange={(v) => {
+            setDraftName(v)
+            // Manual typing clears any prior pick — user is composing fresh.
+            if (draftFull && v !== draftFull.head_name) setDraftFull(null)
+          }}
+          onPick={(picked) => {
+            if (!picked) return
+            // "Create new" payload only carries head_name — clear full.
+            if (picked.isNew) {
+              setDraftName(picked.head_name || draftName)
+              setDraftFull(null)
+              add()
+              return
+            }
+            setDraftName(picked.head_name)
+            setDraftFull(picked)
+            add()
+          }}
+          suggestions={payHeads}
+          placeholder={kind === 'Earning' ? '+ Add earning… (type or pick)' : '+ Add deduction… (type or pick)'}
+        />
+      </TableCell>
+      <TableCell className="align-middle" />
+      <TableCell className="text-right align-middle" />
+      <TableCell className="text-right align-middle">
+        <button
+          type="button"
+          className="btn-icon"
+          onClick={() => add()}
+          disabled={!draftName.trim()}
+          title="Add this payhead"
+          style={{ opacity: draftName.trim() ? 1 : 0.4 }}
+        >
+          <Plus size={18} />
+        </button>
+      </TableCell>
+    </TableRow>
+  )
+})

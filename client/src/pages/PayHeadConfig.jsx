@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { Plus, Edit, Trash2, ChevronDown, ChevronUp, Calculator, Check, X } from 'lucide-react'
 import { useToast } from '../components/Toast'
 import ConfirmDialog from '../components/ConfirmDialog'
+import FormulaInput from '../components/FormulaInput'
 
 export default function PayHeadConfig() {
   const toast = useToast()
@@ -599,10 +600,14 @@ export default function PayHeadConfig() {
                       <div>
                         <div className="form-group">
                           <label>Formula *</label>
-                          <textarea value={formData.formula_text}
-                            onChange={(e) => setFormData(prev => ({ ...prev, formula_text: e.target.value }))}
-                            placeholder="e.g., [CTC] * 0.4 or [BASIC] + [HRA]" rows={3}
-                            style={{ resize: 'vertical', minHeight: '100px', fontFamily: 'var(--font-mono)' }} />
+                          <FormulaInput
+                            value={formData.formula_text}
+                            onChange={(v) => setFormData(prev => ({ ...prev, formula_text: v }))}
+                            payHeads={payHeads}
+                            variables={VARIABLES}
+                            placeholder="e.g., [CTC] * 0.4 or [BASIC] + [HRA]"
+                            rows={3}
+                          />
                         </div>
                         <div style={{ marginBottom: '1rem' }}>
                           <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--color-gray-500)' }}>Insert Variable:</label>
@@ -698,10 +703,14 @@ export default function PayHeadConfig() {
                         </div>
                         <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                           <label>Prorata Formula *</label>
-                          <textarea value={formData.prorata_formula}
-                            onChange={(e) => setFormData(prev => ({ ...prev, prorata_formula: e.target.value }))}
-                            placeholder="e.g., ([CTC] / 30) * [DAYS_PRESENT]" rows={2}
-                            style={{ resize: 'vertical', minHeight: '80px', fontFamily: 'var(--font-mono)' }} />
+                          <FormulaInput
+                            value={formData.prorata_formula}
+                            onChange={(v) => setFormData(prev => ({ ...prev, prorata_formula: v }))}
+                            payHeads={payHeads}
+                            variables={VARIABLES}
+                            placeholder="e.g., ([CTC] / 30) * [DAYS_PRESENT]"
+                            rows={2}
+                          />
                         </div>
                       </div>
                     )}
