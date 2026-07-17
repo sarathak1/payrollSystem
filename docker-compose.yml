@@ -53,7 +53,7 @@ services:
       # Mount source for hot reload; keep node_modules from the image
       - ./client/src:/app/src
       - ./client/index.html:/app/index.html
-      - ./client/vite.config.ts:/app/vite.config.ts
+      - ./client/vite.config.mts:/app/vite.config.mts
       - frontend_nm:/app/node_modules
 
 volumes:

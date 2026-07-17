@@ -217,6 +217,14 @@ export default function PayrollMethodSetup() {
       isNew: false,
       _original: picked,
     })
+    // Auto-add any payheads referenced by the chosen formula that aren't
+    // already on either table. Without this, picking a formula like
+    // "[BASIC] + [HRA]" leaves BASIC/HRA referenced but never created, so
+    // the preview / payroll math silently produces 0 for those rows.
+    const refs = extractPayheadRefs(picked.formula_expression)
+    if (refs.length > 0) {
+      queueAutoAdd(kind, refs, picked.head_name)
+    }
   }, [updateRow])
 
   // Extract identifiers from a formula. Recognizes bare identifiers like BASIC
