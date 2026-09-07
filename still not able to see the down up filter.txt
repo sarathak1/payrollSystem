@@ -1,3 +1,0 @@
-still not able to see the down up filtering in employees
-the payroll rules is wrong, if i say hra = basic * 0.20 then it should show 20 percent of basic as hra in the payroll calculation
-attendance was working just now but it is now not working again, maybe is wrrapper was working? dont know, test things

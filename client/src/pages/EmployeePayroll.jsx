@@ -278,11 +278,11 @@ export default function EmployeePayroll() {
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
                     <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
                       <div className="text-xs text-gray-500 mb-1">Method Name</div>
-                      <div className="text-base font-semibold">{getCurrentMethod().payrollMethod?.method_name || 'N/A'}</div>
+                      <div className="text-base font-semibold">{getCurrentMethod().method?.method_name || 'N/A'}</div>
                     </div>
                     <div className="p-4 bg-green-50 rounded-lg border border-green-200">
-                      <div className="text-xs text-gray-500 mb-1">Calculation Type</div>
-                      <div className="text-base font-semibold">{getCurrentMethod().payrollMethod?.method_type || 'N/A'}</div>
+                      <div className="text-xs text-gray-500 mb-1">Method Code</div>
+                      <div className="text-base font-semibold">{getCurrentMethod().method?.method_code || 'N/A'}</div>
                     </div>
                     <div className="p-4 bg-amber-50 rounded-lg border border-amber-200">
                       <div className="text-xs text-gray-500 mb-1">Effective From</div>
@@ -318,7 +318,7 @@ export default function EmployeePayroll() {
                     <thead>
                       <tr className="bg-gray-50">
                         <th className="px-3 py-3 text-left font-semibold text-gray-500 border-b border-gray-200">Method</th>
-                        <th className="px-3 py-3 text-left font-semibold text-gray-500 border-b border-gray-200">Type</th>
+                        <th className="px-3 py-3 text-left font-semibold text-gray-500 border-b border-gray-200">Code</th>
                         <th className="px-3 py-3 text-left font-semibold text-gray-500 border-b border-gray-200">Effective From</th>
                         <th className="px-3 py-3 text-left font-semibold text-gray-500 border-b border-gray-200">Effective To</th>
                         <th className="px-3 py-3 text-left font-semibold text-gray-500 border-b border-gray-200">Status</th>
@@ -326,15 +326,13 @@ export default function EmployeePayroll() {
                     </thead>
                     <tbody>
                       {employeePayrollInfo.methodHistory.map((method, index) => (
-                        <tr key={method.method_id || index} className="border-b border-gray-100 last:border-b-0">
+                        <tr key={method.id || index} className="border-b border-gray-100 last:border-b-0">
                           <td className="px-3 py-3 font-medium">
-                            {method.payrollMethod?.method_name || method.calculation_method || 'N/A'}
+                            {method.method?.method_name || 'N/A'}
                           </td>
                           <td className="px-3 py-3">
-                            <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium uppercase tracking-wider ${
-                              method.payrollMethod?.method_type === 'Percentage' ? 'bg-green-50 text-green-700' : 'bg-blue-50 text-blue-600'
-                            }`}>
-                              {method.payrollMethod?.method_type || '—'}
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium uppercase tracking-wider bg-blue-50 text-blue-600">
+                              {method.method?.method_code || '—'}
                             </span>
                           </td>
                           <td className="px-3 py-3">{formatDate(method.effective_from)}</td>
@@ -385,7 +383,7 @@ export default function EmployeePayroll() {
                 <div className="font-semibold">{selectedEmployee?.pan || selectedEmployee?.emp_id}</div>
                 {getCurrentMethod() && (
                   <div className="text-sm mt-2 text-gray-500">
-                    Current Method: <strong>{getCurrentMethod().payrollMethod?.method_name}</strong>
+                    Current Method: <strong>{getCurrentMethod().method?.method_name}</strong>
                     {' (since '}{formatDate(getCurrentMethod().effective_from)}{')'}
                   </div>
                 )}
@@ -397,7 +395,7 @@ export default function EmployeePayroll() {
                   <option value="">Select a method...</option>
                   {activeMethods.map(method => (
                     <option key={method.method_id} value={method.method_id}>
-                      {method.method_name} ({method.method_type}) — WEF: {formatDate(method.wef_date)}
+                      {method.method_name} ({method.method_code}) — WEF: {formatDate(method.wef_date)}
                     </option>
                   ))}
                 </select>

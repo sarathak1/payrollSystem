@@ -53,9 +53,9 @@ function normalizeEmployeeId(value) {
   return String(value || '').trim().toUpperCase();
 }
 
-async function upsertEmployeePayrollMethodTx(tx, emp_id, calculation_method, effectiveFromInput) {
-  const normalizedMethod = String(calculation_method || '').trim();
-  if (!normalizedMethod) throw new Error('calculation_method is required');
+async function upsertEmployeePayrollMethodTx(tx, emp_id, method_id, effectiveFromInput, extra = {}) {
+  const methodIdInt = parseInt(method_id);
+  if (!methodIdInt) throw new Error('method_id is required');
 
   const effectiveFrom = normalizeDateOnly(effectiveFromInput || new Date());
   if (!effectiveFrom) throw new Error('Invalid effective_from date');
@@ -72,10 +72,11 @@ async function upsertEmployeePayrollMethodTx(tx, emp_id, calculation_method, eff
 
   if (sameStart) {
     return tx.employeePayrollMethod.update({
-      where: { method_id: sameStart.method_id },
+      where: { id: sameStart.id },
       data: {
-        calculation_method: normalizedMethod,
-        effective_to: calculatedEffectiveTo
+        method_id: methodIdInt,
+        effective_to: calculatedEffectiveTo,
+        ...extra
       }
     });
   }
@@ -94,7 +95,7 @@ async function upsertEmployeePayrollMethodTx(tx, emp_id, calculation_method, eff
 
   if (previousMethod) {
     await tx.employeePayrollMethod.update({
-      where: { method_id: previousMethod.method_id },
+      where: { id: previousMethod.id },
       data: { effective_to: dayBefore(effectiveFrom) }
     });
   }
@@ -102,9 +103,10 @@ async function upsertEmployeePayrollMethodTx(tx, emp_id, calculation_method, eff
   return tx.employeePayrollMethod.create({
     data: {
       emp_id,
-      calculation_method: normalizedMethod,
+      method_id: methodIdInt,
       effective_from: effectiveFrom,
-      effective_to: calculatedEffectiveTo
+      effective_to: calculatedEffectiveTo,
+      ...extra
     }
   });
 }
@@ -120,11 +122,12 @@ async function getEmployeePayrollMethodForDate(emp_id, forDateInput, fallbackMet
         { effective_to: { gte: forDate } }
       ]
     },
-    orderBy: { effective_from: 'desc' }
+    orderBy: { effective_from: 'desc' },
+    include: { method: true }
   });
 
   return {
-    calculation_method: matched?.calculation_method || fallbackMethod || 'Monthly',
+    calculation_method: matched?.method?.method_name || fallbackMethod || 'Monthly',
     effective_from: matched?.effective_from || null
   };
 }
@@ -250,7 +253,7 @@ async function getNextSequence(key, prefix, width = 4) {
   const setting = await prisma.appSetting.findUnique({ where: { setting_key: key } });
   const nextNum = setting ? parseInt(setting.setting_value) + 1 : 1;
   const seqValue = String(nextNum).padStart(width, '0');
-  
+
   if (setting) {
     await prisma.appSetting.update({
       where: { setting_key: key },
@@ -261,7 +264,7 @@ async function getNextSequence(key, prefix, width = 4) {
       data: { setting_key: key, setting_value: String(nextNum), setting_scope: 'GLOBAL' }
     });
   }
-  
+
   return prefix + seqValue;
 }
 
@@ -564,13 +567,13 @@ app.post('/api/sub-companies', async (req, res) => {
   try {
     const group = await prisma.groupCompany.findUnique({ where: { g_cid: g_cid } });
     if (!group) return res.status(400).json({ error: 'Referenced GroupCompany does not exist' });
-    
+
     // Phase 2: Uniqueness check - same name under same group
     const existingName = await prisma.subCompany.findFirst({
       where: { g_cid, s_company_name: { equals: s_company_name } }
     });
     if (existingName) return res.status(409).json({ error: 'SubCompany with this name already exists under this Group' });
-    
+
     // Phase 2: Auto-generate s_cmp_id if not provided
     if (!s_cmp_id) {
       s_cmp_id = await getNextSequence('subcompany_seq', 'SUB-', 4);
@@ -578,7 +581,7 @@ app.post('/api/sub-companies', async (req, res) => {
       const existingId = await prisma.subCompany.findUnique({ where: { s_cmp_id } });
       if (existingId) return res.status(409).json({ error: 'SubCompany ID already exists' });
     }
-    
+
     const sub = await prisma.subCompany.create({ data: { s_cmp_id, g_cid, s_company_name, country, address, state, pan, tan, com_prefix, com_suffix, emp_prefix, emp_suffix, emp_id_start } });
     res.status(201).json(sub);
   } catch (err) {
@@ -642,18 +645,18 @@ app.post('/api/branches', async (req, res) => {
   if (!branch_name || !s_cid) return res.status(400).json({ error: 'branch_name and s_cid required' });
   const sub = await prisma.subCompany.findUnique({ where: { s_cmp_id: s_cid } });
   if (!sub) return res.status(400).json({ error: 'SubCompany not found' });
-  
+
   // Phase 2: Uniqueness check - same name under same sub-company (case-insensitive)
   const existingName = await prisma.branch.findFirst({
     where: { s_cid, branch_name: { equals: branch_name } }
   });
   if (existingName) return res.status(409).json({ error: 'Branch with this name already exists under this SubCompany' });
-  
+
   // Phase 2: Auto-generate brn_id if not provided
   if (!brn_id) {
     brn_id = await getNextSequence('branch_seq', 'BR-', 4);
   }
-  
+
   const branch = await prisma.branch.create({ data: { brn_id, branch_name, s_cid } });
   res.status(201).json(branch);
 });
@@ -707,19 +710,19 @@ app.put('/api/branches/:brn_id/toggle-active', async (req, res) => {
 app.post('/api/departments', async (req, res) => {
   let { dept_id, dept_name } = req.body;
   if (!dept_name) return res.status(400).json({ error: 'dept_name required' });
-  
+
   // Phase 2: Uniqueness check - same name (case-insensitive)
   const existingName = await prisma.department.findFirst({
     where: { dept_name: { equals: dept_name } }
   });
   if (existingName) return res.status(409).json({ error: 'Department with this name already exists' });
-  
+
   // Phase 2: Auto-generate dept_id and dept_code if not provided
   if (!dept_id) {
     dept_id = await getNextSequence('dept_seq', 'DEPT-', 4);
   }
   const dept_code = dept_id;
-  
+
   const dept = await prisma.department.create({ data: { dept_id, dept_code, dept_name } });
   res.status(201).json(dept);
 });
@@ -773,22 +776,22 @@ app.put('/api/departments/:dept_id/toggle-active', async (req, res) => {
 app.post('/api/designations', async (req, res) => {
   let { desig_id, desig_name, dept_id } = req.body;
   if (!desig_name || !dept_id) return res.status(400).json({ error: 'desig_name and dept_id required' });
-  
+
   const dept = await prisma.department.findUnique({ where: { dept_id } });
   if (!dept) return res.status(400).json({ error: 'Department not found' });
-  
+
   // Phase 2: Uniqueness check - same name under same department (case-insensitive)
   const existingName = await prisma.designation.findFirst({
     where: { dept_id, desig_name: { equals: desig_name } }
   });
   if (existingName) return res.status(409).json({ error: 'Designation with this name already exists under this Department' });
-  
+
   // Phase 2: Auto-generate desig_id and desig_code if not provided
   if (!desig_id) {
     desig_id = await getNextSequence('desig_seq', 'DESG-', 4);
   }
   const desig_code = desig_id;
-  
+
   const desig = await prisma.designation.create({
     data: { desig_id, desig_code, desig_name, dept_id },
     include: { department: true }
@@ -845,35 +848,35 @@ app.put('/api/designations/:desig_id/toggle-active', async (req, res) => {
 app.post('/api/shift-timings', async (req, res) => {
   let { shift_id, shift_name, start_time, end_time, min_hrs_half_day, min_hrs_full_day, late_allowed_minutes = 0 } = req.body;
   if (!shift_name || !start_time || !end_time) return res.status(400).json({ error: 'shift_name, start_time, end_time required' });
-  
+
   // Phase 2: Uniqueness check - same name (case-insensitive)
   const existingName = await prisma.shiftTiming.findFirst({
     where: { shift_name: { equals: shift_name } }
   });
   if (existingName) return res.status(409).json({ error: 'Shift with this name already exists' });
-  
+
   // Phase 2: Auto-generate shift_id and shift_code if not provided
   if (!shift_id) {
     shift_id = await getNextSequence('shift_seq', 'SHFT-', 4);
   }
   const shift_code = shift_id;
-  
+
   // Convert time strings to DateTime objects (using today's date)
   const baseDate = new Date().toISOString().split('T')[0];
   const startDateTime = new Date(`${baseDate}T${start_time}:00.000Z`);
   const endDateTime = new Date(`${baseDate}T${end_time}:00.000Z`);
-  
-  const shift = await prisma.shiftTiming.create({ 
-    data: { 
+
+  const shift = await prisma.shiftTiming.create({
+    data: {
       shift_id,
       shift_code,
-      shift_name, 
-      start_time: startDateTime, 
-      end_time: endDateTime, 
-      min_hrs_half_day, 
+      shift_name,
+      start_time: startDateTime,
+      end_time: endDateTime,
+      min_hrs_half_day,
       min_hrs_full_day,
       late_allowed_minutes
-    } 
+    }
   });
   res.status(201).json(shift);
 });
@@ -901,12 +904,12 @@ app.put('/api/shift-timings/:shift_id', async (req, res) => {
     const baseDate = new Date().toISOString().split('T')[0];
     const startDateTime = typeof start_time === 'string' ? new Date(`${baseDate}T${start_time}:00.000Z`) : start_time;
     const endDateTime = typeof end_time === 'string' ? new Date(`${baseDate}T${end_time}:00.000Z`) : end_time;
-    
+
     const updateData = { shift_name, start_time: startDateTime, end_time: endDateTime, min_hrs_half_day, min_hrs_full_day };
     if (late_allowed_minutes !== undefined) updateData.late_allowed_minutes = late_allowed_minutes;
-    
-    const updated = await prisma.shiftTiming.update({ 
-      where: { shift_id: id }, 
+
+    const updated = await prisma.shiftTiming.update({
+      where: { shift_id: id },
       data: updateData
     });
     res.json(updated);
@@ -946,13 +949,13 @@ app.post('/api/pay-heads', async (req, res) => {
     is_active = true
   } = req.body;
   if (!head_name || !head_type) return res.status(400).json({ error: 'head_name and head_type required' });
-  
+
   // Auto-generate head_code based on type (unless user provided one)
   const typeMap = { 'Earning': 'E', 'Deduction': 'D', 'Reimbursement': 'R' };
   const prefix = typeMap[head_type] || 'E';
   const seqKey = prefix === 'E' ? 'payhead_earn_seq' : (prefix === 'D' ? 'payhead_ded_seq' : 'payhead_reimb_seq');
   const head_code = provided_head_code || await getNextSequence(seqKey, prefix, 3);
-  
+
   const pay = await prisma.payHead.create({
     data: {
       head_code,
@@ -973,7 +976,7 @@ app.get('/api/pay-heads', async (req, res) => {
     ...(s_cid ? { OR: [{ s_cid }, { s_cid: null }] } : {}),
     ...(include_inactive === 'true' ? {} : { is_active: true })
   };
-  const pays = await prisma.payHead.findMany({ where, include: { dependsOn: true }, orderBy: [ { head_name: 'asc' }] });
+  const pays = await prisma.payHead.findMany({ where, include: { dependsOn: true }, orderBy: [{ head_name: 'asc' }] });
   res.json(pays);
 });
 
@@ -1139,37 +1142,37 @@ app.post('/api/employees', async (req, res) => {
     }
 
     const emp = await prisma.$transaction(async (tx) => {
-      const created = await tx.employee.create({ data: {
-        emp_id,
-        pan: normalizedPan,
-        aadhar_no,
-        gender_id: gender_id ? parseInt(gender_id) : null,
-        state_id: state_id ? parseInt(state_id) : null,
-        pf_applicable: parseBooleanFlag(pf_applicable, false),
-        uan: uan || null,
-        esic_applicable: parseBooleanFlag(esic_applicable, false),
-        esic_number: esic_number || null,
-        subCompany: {
-          connect: { s_cmp_id: s_cid }
-        },
-        doj: new Date(doj),
-        payroll_start_date: new Date(payroll_start_date),
-        calculation_method,
-        annual_ctc: annual_ctc ? parseFloat(annual_ctc) : null,
-        bank_name,
-        ifsc,
-        account_number: account_no,
-        mobile,
-        emergency_contact,
-        dob: dob ? new Date(dob) : null,
-        ...(brn_id && { branch: { connect: { brn_id: brn_id } } }),
-        ...(dept_id && { department: { connect: { dept_id: dept_id } } }),
-        ...(desig_id && { designation: { connect: { desig_id: desig_id } } }),
-        ...(shift_id && { shift: { connect: { shift_id: shift_id } } }),
-        ...(reporting_to && { reportsTo: { connect: { emp_id: reporting_to } } })
-      }});
-      // Seed initial payroll method history record
-      await upsertEmployeePayrollMethodTx(tx, emp_id, calculation_method, payroll_start_date);
+      const created = await tx.employee.create({
+        data: {
+          emp_id,
+          pan: normalizedPan,
+          aadhar_no,
+          ...(gender_id && { gender: { connect: { gender_id: parseInt(gender_id) } } }),
+          ...(state_id && { state: { connect: { state_id: parseInt(state_id) } } }),
+          pf_applicable: parseBooleanFlag(pf_applicable, false),
+          uan: uan || null,
+          esic_applicable: parseBooleanFlag(esic_applicable, false),
+          esic_number: esic_number || null,
+          subCompany: {
+            connect: { s_cmp_id: s_cid }
+          },
+          doj: new Date(doj),
+          payroll_start_date: new Date(payroll_start_date),
+          calculation_method,
+          annual_ctc: annual_ctc ? parseFloat(annual_ctc) : null,
+          bank_name,
+          ifsc,
+          account_number: account_no,
+          mobile,
+          emergency_contact,
+          dob: dob ? new Date(dob) : null,
+          ...(brn_id && { branch: { connect: { brn_id: brn_id } } }),
+          ...(dept_id && { department: { connect: { dept_id: dept_id } } }),
+          ...(desig_id && { designation: { connect: { desig_id: desig_id } } }),
+          ...(shift_id && { shift: { connect: { shift_id: shift_id } } }),
+          ...(reporting_to && { reportsTo: { connect: { emp_id: reporting_to } } })
+        }
+      });
       return created;
     });
 
@@ -1212,14 +1215,7 @@ app.put('/api/employees/:emp_id', async (req, res) => {
       updateData.pan = normalizedPan;
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const savedEmp = await tx.employee.update({ where: { emp_id: id }, data: updateData });
-      // If calculation_method is being changed, add a new method history entry
-      if (updateData.calculation_method && method_effective_from) {
-        await upsertEmployeePayrollMethodTx(tx, id, updateData.calculation_method, method_effective_from);
-      }
-      return savedEmp;
-    });
+    const updated = await prisma.employee.update({ where: { emp_id: id }, data: updateData });
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1241,6 +1237,7 @@ app.get('/api/employees/:emp_id/payroll-methods', async (req, res) => {
   try {
     const methods = await prisma.employeePayrollMethod.findMany({
       where: { emp_id: req.params.emp_id },
+      include: { method: true },
       orderBy: { effective_from: 'desc' }
     });
     res.json(methods);
@@ -1251,25 +1248,27 @@ app.get('/api/employees/:emp_id/payroll-methods', async (req, res) => {
 
 app.post('/api/employees/:emp_id/payroll-methods', async (req, res) => {
   const { emp_id } = req.params;
-  const { calculation_method, effective_from } = req.body;
-  if (!calculation_method || !effective_from) {
-    return res.status(400).json({ error: 'calculation_method and effective_from are required' });
+  const { method_id, effective_from, is_ctc_based = false, annual_ctc } = req.body;
+  if (!method_id || !effective_from) {
+    return res.status(400).json({ error: 'method_id and effective_from are required' });
   }
   try {
     const emp = await prisma.employee.findUnique({ where: { emp_id } });
     if (!emp) return res.status(404).json({ error: 'Employee not found' });
 
+    const method = await prisma.payrollMethod.findUnique({ where: { method_id: parseInt(method_id) } });
+    if (!method) return res.status(404).json({ error: 'PayrollMethod not found' });
+
     await prisma.$transaction(async (tx) => {
-      await upsertEmployeePayrollMethodTx(tx, emp_id, calculation_method, effective_from);
-      // Keep employee.calculation_method in sync with latest entry
-      await tx.employee.update({
-        where: { emp_id },
-        data: { calculation_method }
+      await upsertEmployeePayrollMethodTx(tx, emp_id, method_id, effective_from, {
+        is_ctc_based: parseBooleanFlag(is_ctc_based, false),
+        annual_ctc: annual_ctc ? parseFloat(annual_ctc) : null
       });
     });
 
     const methods = await prisma.employeePayrollMethod.findMany({
       where: { emp_id },
+      include: { method: true },
       orderBy: { effective_from: 'desc' }
     });
     res.status(201).json(methods);
@@ -1307,7 +1306,7 @@ app.get('/api/attendance', async (req, res) => {
   try {
     const { emp_id, month, year, s_cid, brn_id, g_cid } = req.query;
     let where = {};
-    
+
     if (emp_id) where.emp_id = emp_id;
     if (s_cid || brn_id || g_cid) {
       where.employee = {
@@ -1321,7 +1320,7 @@ app.get('/api/attendance', async (req, res) => {
       const endDate = new Date(year, month, 0);
       where.date = { gte: startDate, lte: endDate };
     }
-    
+
     const attendance = await prisma.attendance.findMany({
       where,
       include: { employee: true },
@@ -1610,11 +1609,11 @@ app.get('/api/leave-requests', async (req, res) => {
       ...(status ? { status } : {}),
       ...(s_cid || brn_id
         ? {
-            employee: {
-              ...(s_cid ? { s_cid } : {}),
-              ...(brn_id ? { brn_id: parseInt(brn_id) } : {})
-            }
+          employee: {
+            ...(s_cid ? { s_cid } : {}),
+            ...(brn_id ? { brn_id: parseInt(brn_id) } : {})
           }
+        }
         : {})
     };
     const list = await prisma.leaveRequest.findMany({ where, include: { employee: true, leaveType: true } });
@@ -2253,7 +2252,7 @@ app.get('/api/payroll', async (req, res) => {
   try {
     const { month, year, emp_id, s_cid, brn_id, g_cid, status } = req.query;
     let where = {};
-    
+
     if (emp_id) where.emp_id = emp_id;
     if (month) where.month = parseInt(month);
     if (year) where.year = parseInt(year);
@@ -2265,7 +2264,7 @@ app.get('/api/payroll', async (req, res) => {
         ...(g_cid ? { subCompany: { g_cid } } : {})
       };
     }
-    
+
     const payroll = await prisma.payroll.findMany({
       where,
       include: { employee: true },
@@ -2335,6 +2334,11 @@ app.put('/api/payroll/:payroll_id/unapprove', async (req, res) => {
 // Phase 5b: PayrollMethod CRUD
 // ============================================================
 
+// Frontend reads `wef_date`, schema column is `wef` — alias it onto every response.
+function withWefDate(method) {
+  return method ? { ...method, wef_date: method.wef } : method;
+}
+
 // GET /api/payroll-methods?active=true
 app.get('/api/payroll-methods', async (req, res) => {
   try {
@@ -2347,7 +2351,7 @@ app.get('/api/payroll-methods', async (req, res) => {
       include: { subCompany: true },
       orderBy: [{ method_code: 'asc' }]
     });
-    res.json(methods);
+    res.json(methods.map(withWefDate));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2368,7 +2372,7 @@ app.get('/api/payroll-methods/:id', async (req, res) => {
       }
     });
     if (!method) return res.status(404).json({ error: 'PayrollMethod not found' });
-    res.json(method);
+    res.json(withWefDate(method));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2377,7 +2381,7 @@ app.get('/api/payroll-methods/:id', async (req, res) => {
 // POST /api/payroll-methods — auto-generate method_code like M001, M002
 app.post('/api/payroll-methods', async (req, res) => {
   try {
-    const { method_name, method_type = 'Fixed', wef_date, s_cid = null, is_active = true } = req.body;
+    const { method_name, wef_date, s_cid = null, is_active = true } = req.body;
     if (!method_name || !wef_date) return res.status(400).json({ error: 'method_name and wef are required' });
 
     // Uniqueness check by name
@@ -2391,14 +2395,13 @@ app.post('/api/payroll-methods', async (req, res) => {
       data: {
         method_code,
         method_name,
-        method_type,
         wef: new Date(wef_date),
         s_cid: s_cid || null,
         is_active: parseBooleanFlag(is_active, true),
         is_locked: false
       }
     });
-    res.status(201).json(method);
+    res.status(201).json(withWefDate(method));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2412,16 +2415,15 @@ app.put('/api/payroll-methods/:id', async (req, res) => {
     if (!method) return res.status(404).json({ error: 'PayrollMethod not found' });
     if (method.is_locked) return res.status(403).json({ error: 'Locked PayrollMethod cannot be updated' });
 
-    const { method_name, method_type, wef, s_cid, is_active } = req.body;
+    const { method_name, wef_date, s_cid, is_active } = req.body;
     const updateData = {};
     if (method_name !== undefined) updateData.method_name = method_name;
-    if (method_type !== undefined) updateData.method_type = method_type;
-    if (wef !== undefined) updateData.wef = new Date(wef);
+    if (wef_date !== undefined) updateData.wef = new Date(wef_date);
     if (s_cid !== undefined) updateData.s_cid = s_cid || null;
     if (is_active !== undefined) updateData.is_active = parseBooleanFlag(is_active, true);
 
     const updated = await prisma.payrollMethod.update({ where: { method_id: id }, data: updateData });
-    res.json(updated);
+    res.json(withWefDate(updated));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2893,7 +2895,7 @@ app.put('/api/employees/:id/payroll-method', async (req, res) => {
       await tx.employee.update({
         where: { emp_id },
         data: {
-          calculation_method: method.method_type || method.method_name,
+          calculation_method: method.method_name,
           ...(annual_ctc && { annual_ctc: parseFloat(annual_ctc) })
         }
       });
@@ -3147,65 +3149,12 @@ async function calculatePayrollWithMethod(emp_id, month, year) {
       headVars[ph.dependsOn.head_name.toUpperCase().replace(/\s+/g, '_')] = salaryMap[ph.dependsOn.head_name];
     }
 
-    let amount = 0;
-    const calculation_method = ph.calculation_method || 'Fixed';
-
-    switch (calculation_method) {
-      case 'Fixed':
-        amount = ph.percentage_value ? parseFloat(ph.percentage_value) : 0;
-        break;
-
-      case 'Percentage': {
-        let baseValue = monthlyCtc || 0;
-        if (ph.is_gross_based && salaryMap['Gross']) {
-          baseValue = salaryMap['Gross'];
-        } else if (salaryMap['Basic']) {
-          baseValue = salaryMap['Basic'];
-        }
-        const pct = ph.percentage_value ? parseFloat(ph.percentage_value) : 0;
-        amount = (baseValue * pct) / 100;
-        if (ph.max_cap && amount > parseFloat(ph.max_cap)) {
-          amount = parseFloat(ph.max_cap);
-        }
-        break;
-      }
-
-      case 'Formula':
-        amount = safeEvaluateExpression(ph.formula_expression || '0', headVars);
-        if (ph.max_cap && amount > parseFloat(ph.max_cap)) {
-          amount = parseFloat(ph.max_cap);
-        }
-        break;
-
-      case 'Slab': {
-        if (ph.slab_json) {
-          try {
-            const slabs = typeof ph.slab_json === 'string' ? JSON.parse(ph.slab_json) : ph.slab_json;
-            const baseValue = ph.is_ctc_based ? monthlyCtc : (salaryMap['Basic'] || monthlyCtc || 0);
-            for (const slab of slabs) {
-              if (baseValue >= slab.from && (slab.to === null || baseValue <= slab.to)) {
-                amount = slab.type === 'percentage'
-                  ? (baseValue * parseFloat(slab.value)) / 100
-                  : parseFloat(slab.value);
-                if (ph.max_cap && amount > parseFloat(ph.max_cap)) amount = parseFloat(ph.max_cap);
-                break;
-              }
-            }
-          } catch { amount = 0; }
-        }
-        break;
-      }
-
-      case 'Prorata': {
-        const baseValue = monthlyCtc || (salaryMap['Gross'] || salaryMap['Basic'] || 0);
-        amount = (baseValue / daysInMonth) * payableDays;
-        if (ph.max_cap && amount > parseFloat(ph.max_cap)) amount = parseFloat(ph.max_cap);
-        break;
-      }
-
-      default:
-        amount = ph.percentage_value ? parseFloat(ph.percentage_value) : 0;
+    // PayHead only stores a formula_expression (+ optional max_cap) — evaluate it directly.
+    let amount = safeEvaluateExpression(ph.formula_expression || '0', headVars);
+    if (ph.max_cap && amount > parseFloat(ph.max_cap)) {
+      amount = parseFloat(ph.max_cap);
     }
+    const calculation_method = 'Formula';
 
     // Update variable context with this head's computed value for subsequent heads
     const headKey = ph.head_name.replace(/\s+/g, '_').toUpperCase();
@@ -3314,7 +3263,7 @@ async function calculatePayrollWithMethod(emp_id, month, year) {
     pf_deduction: pfDeduction,
     esic_deduction: esicDeduction,
     pt_deduction: ptDeduction,
-    other_deductions,
+    other_deductions: otherDeductions,
     total_deductions: totalAllDeductions,
     net_payable: finalNetPayable,
     status: 'Draft',
@@ -3322,7 +3271,7 @@ async function calculatePayrollWithMethod(emp_id, month, year) {
     earnings_breakdown: earningsBreakdown,
     deduction_breakdown: [...deductionBreakdown, ...statutoryAdditions],
     statutory_breakdown: statutoryAdditions,
-    calculation_method: method.method_type || 'Fixed'
+    calculation_method: 'Formula'
   };
 }
 
@@ -3373,6 +3322,12 @@ app.post('/api/payroll/run', async (req, res) => {
         // Calculate payroll using PayrollMethod
         const payrollData = await calculatePayrollWithMethod(emp.emp_id, monthInt, yearInt);
         const {
+          method_id,
+          method_name,
+          is_ctc_based,
+          annual_ctc,
+          monthly_ctc_cap,
+          ctc_capped,
           earnings_breakdown,
           deduction_breakdown,
           statutory_breakdown,
